@@ -288,12 +288,12 @@ def list_image_models() -> list[dict[str, Any]]:
 
     cfg = load_config()
     # How each provider is reached, shown in the model menu: a pasted key, the user's sign-in, or nothing yet.
-    via = {name: "API key" if cfg.get_key(name, logins=False) else "" for name in ("gemini", "meshy", "elevenlabs")}
+    via = {name: "API key" if cfg.get_key(name, logins=False) else "" for name in ("gemini", "meshy", "elevenlabs", "tripo")}
     if not via["meshy"] and meshy_login.signed_in():
         via["meshy"] = "signed in"
     models = []
     for model_id, price in MODEL_PRICING_USD.items():
-        if model_id == "gemini-2.5-flash-image":
+        if model_id == "gemini-2.5-flash-image" or model_id.startswith("tripo:"):
             continue
         meshy = model_id.startswith("meshy:")
         name = model_id.split(":", 1)[-1].removeprefix("gemini-").replace("-", " ").title().replace("Gpt", "GPT")
@@ -301,6 +301,8 @@ def list_image_models() -> list[dict[str, Any]]:
         models.append({"id": model_id, "label": f"{'Meshy' if meshy else 'Gemini'} · {name}", "price": price, "available": bool(via[provider := "meshy" if meshy else "gemini"]), "via": via[provider]})
     for model_id, spec in IMAGE_MODELS.items():
         models.append({"id": prefixed_model_id(model_id), "label": spec.label, "price": spec.usd, "available": bool(via["elevenlabs"]), "via": via["elevenlabs"]})
+    for model_id, (name, price) in tripo.IMAGE_MODELS.items():
+        models.append({"id": f"tripo:{model_id}", "label": f"Tripo · {name}", "price": price, "available": bool(via["tripo"]), "via": via["tripo"]})
     # Models installed in Settings → This PC: free, so they come first.
     from forge.local_ai import catalog, runtime
 
@@ -632,6 +634,13 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
         use_tripo = maker == "tripo" if maker else cfg.default_3d_provider == "tripo" and not service_model
         references = [{"path": source, "source": "Winner image", "role": "source"}] \
             + [{"path": view["path"], "source": "Turnaround view", "role": "view"} for view in asset["outputs"]["views"] if view["type"] == "image"][:3]
+        studio_model = model if model.startswith("svc:tripo/") else "" if maker or model else service_model if service_model.startswith("svc:tripo/") else ""
+        if studio_model:
+            from forge import tripo_studio
+
+            return {"action": action, "asset": asset["path"], "prompt": "", "parts": [], "references": references, "engine": "tripo-studio",
+                    "model": studio_model, "settings": {**tripo_studio.SETTINGS, "quad": "Nexus-v2" in studio_model},
+                    "choices": tripo_studio.CHOICES, "count": 1}
         if use_tripo:
             settings = tripo.settings_from_config(cfg, {"model": maker_model} if maker else None)
             return {
@@ -1165,7 +1174,8 @@ async def run_action(actions: Any, project: str, request: dict[str, Any]) -> lis
         maker, maker_model = mesh_maker(service_model)
         provider_3d = "service" if service_model.startswith("svc:") else maker or cfg.default_3d_provider or "meshy"
         if service_model.startswith("svc:"):
-            mesh_params: dict[str, Any] = {"model": service_model}
+            # The Make 3D window's settings for that service (Tripo's sign-in takes texture, faces, quads…).
+            mesh_params: dict[str, Any] = {"model": service_model, "options": dict(request.get("settings") or {})}
         elif provider_3d == "tripo":
             mesh_params = tripo.settings_from_config(cfg, {**({"model": maker_model} if maker else {}), **(request.get("settings") or {})})
         else:

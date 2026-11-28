@@ -208,6 +208,79 @@ async def run(client: httpx.AsyncClient, key: str, endpoint: str, body: dict[str
     return task_id, await wait(client, key, task_id, notify, poll_interval, max_polls)
 
 
+# ---------- pictures ----------
+
+# Tripo's image models (developers.tripo3d.ai/en/docs/generation-text-to-image), as `tripo:<model>` ids.
+# Prices are the pricing page's per-image numbers for up to 2K, read as dollars (it states them with a $ sign).
+IMAGE_MODELS: dict[str, tuple[str, float]] = {
+    "seedream_v5": ("Seedream 5", 0.055),
+    "seedream_v4": ("Seedream 4", 0.055),
+    "banana": ("Nano Banana", 0.055),
+    "banana2": ("Nano Banana 2", 0.101),
+    "banana_pro": ("Nano Banana Pro", 0.152),
+    "chat_image_2": ("GPT Image 2", 0.101),
+    "chat_image_2.5_flare": ("GPT Image 2.5 Flare", 0.101),
+    "chat_image_2.5_sunburst": ("GPT Image 2.5 Sunburst", 0.101),
+}
+# Only these return a transparent background themselves.
+IMAGE_TRANSPARENT = ("chat_image_2.5_flare", "chat_image_2.5_sunburst")
+# Most references an image-to-image task takes, per family.
+IMAGE_MAX_REFS = {"seedream": 4, "banana": 10, "chat_image": 16}
+# Seedream wants a size of at least ~3.7 MP; GPT Image wants edges in multiples of 16, at most 3:1.
+_SEEDREAM_SIZES = {"1:1": "2048x2048", "16:9": "2720x1530", "9:16": "1530x2720", "4:3": "2304x1728", "3:4": "1728x2304",
+                   "3:2": "2496x1664", "2:3": "1664x2496"}
+_CHAT_SIZES = {"1:1": "2048x2048", "16:9": "2048x1152", "9:16": "1152x2048", "4:3": "1536x1152", "3:4": "1152x1536",
+               "3:2": "1536x1024", "2:3": "1024x1536"}
+
+
+def image_body(model: str, prompt: str, aspect: str = "1:1", transparent: bool = False) -> dict[str, Any]:
+    """The request for one picture: the size is said the way each model family takes it."""
+    body: dict[str, Any] = {"model": model, "prompt": prompt[:2000], "output_format": "png"}
+    if model.startswith("seedream"):
+        body["size"] = _SEEDREAM_SIZES.get(aspect, "2048x2048")
+    elif model.startswith("banana"):
+        body["aspect_ratio"] = aspect if aspect in ("1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9") else "1:1"
+    else:
+        body["size"] = _CHAT_SIZES.get(aspect, "2048x2048")
+    if model in IMAGE_TRANSPARENT:
+        body["background"] = "transparent" if transparent else "auto"
+    return body
+
+
+async def make_image(client: httpx.AsyncClient, key: str, model: str, prompt: str, references: list[Path] | None = None,
+                     aspect: str = "1:1", transparent: bool = False, notify: Notify | None = None) -> tuple[bytes, dict[str, Any]]:
+    """One picture from Tripo: text-to-image, or image-to-image when there are references. Returns (png bytes, task data)."""
+    if model not in IMAGE_MODELS:
+        raise ProviderError(f"Tripo has no image model '{model}'.", provider=PROVIDER, status_code=400)
+    body = image_body(model, prompt, aspect, transparent)
+    refs = [p for p in (references or []) if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
+    if refs:
+        if model == "seedream_v4":  # image-to-image only takes the newer Seedream
+            body["model"] = "seedream_v5"
+        family = next(f for f in IMAGE_MAX_REFS if body["model"].startswith(f))
+        tokens = [await upload(client, key, _png_if_webp(p)) for p in refs[:IMAGE_MAX_REFS[family]]]
+        body["input"] = tokens[0]
+        if len(tokens) > 1:
+            body["inputs"] = tokens[1:]
+    _, data = await run(client, key, "/generation/image-to-image" if refs else "/generation/text-to-image", body, notify, poll_interval=2.0, max_polls=150)
+    url = str((data.get("output") or {}).get("generated_image_url") or "")
+    if not url:
+        raise ProviderError("Tripo finished the picture but sent no link to it.", provider=PROVIDER, status_code=502)
+    return await download(client, url), data
+
+
+def _png_if_webp(path: Path) -> Path:
+    """Some of Tripo's image routes refuse webp, so a webp reference goes up as a png copy next to it."""
+    if path.suffix.lower() != ".webp":
+        return path
+    from PIL import Image
+
+    out = path.with_name(f"{path.stem}.tripo-ref.png")
+    if not out.is_file():
+        Image.open(path).save(out, format="PNG")
+    return out
+
+
 # ---------- generation settings ----------
 
 def is_p_series(model: str) -> bool:

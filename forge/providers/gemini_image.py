@@ -60,6 +60,10 @@ MODEL_PRICING_USD = {
     "meshy:gpt-image-2-5-flare": 0.090,
     "meshy:gpt-image-2-5-sunburst": 0.090,
 }
+# Tripo's image models (forge/tripo.py), paid with the Tripo API key.
+from forge import tripo as _tripo  # noqa: E402
+
+MODEL_PRICING_USD.update({f"tripo:{mid}": usd for mid, (_, usd) in _tripo.IMAGE_MODELS.items()})
 
 
 def _file_to_data_uri(path: Path) -> str:
@@ -98,6 +102,8 @@ class GeminiImageAdapter(ProviderAdapter):
             is_demo = self._explicit_demo
         elif cfg.demo_mode:
             is_demo = True
+        elif model.startswith("tripo:"):
+            is_demo = not bool(cfg.get_key("tripo"))
         else:
             is_demo = not bool(gemini_key or meshy_key)
         return gemini_key, meshy_key, is_demo, model
@@ -256,6 +262,45 @@ class GeminiImageAdapter(ProviderAdapter):
             metadata={"width": w, "height": h, "meshy_task_id": task_id, "aspect_ratio": body.get("aspect_ratio", "1:1")},
         )
 
+    async def _execute_via_tripo_image(self, model: str, prompt: str, out_file: Path, reference_files: list[Path] | None,
+                                       aspect_ratio: str, transparent: bool, use_refs: bool, progress_cb: ProgressCallback | None,
+                                       seed: int) -> ProviderResult:
+        """A picture from one of Tripo's image models, with the Tripo API key."""
+        key = load_config().get_key("tripo")
+        if not key:
+            raise ProviderError("Tripo's image models need your Tripo API key.", provider="tripo_image", status_code=401,
+                                how_to_fix="Paste your Tripo API key in Settings → Accounts, or choose another image model.")
+        clean = model.removeprefix("tripo:")
+
+        async def notify(pct: int, text: str) -> None:
+            if progress_cb:
+                res = progress_cb(max(20, pct), text)
+                if hasattr(res, "__await__"):
+                    await res
+
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            png, data = await _tripo.make_image(client, key, clean, prompt, reference_files if use_refs else None,
+                                                aspect_ratio, transparent, notify)
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_bytes(png)
+        img = Image.open(out_file).convert("RGBA")
+        thumb_path = out_file.with_name(f"{out_file.stem}_thumb.png")
+        thumb = img.copy()
+        thumb.thumbnail((256, 256), Image.Resampling.LANCZOS)
+        thumb.save(thumb_path, format="PNG")
+        credits = data.get("credits_consumed")
+        return ProviderResult(
+            provider="tripo_image",
+            model=clean,
+            file_path=f"assets/{out_file.name}",
+            thumbnail_path=f"assets/{thumb_path.name}",
+            cost_usd=MODEL_PRICING_USD.get(model, 0.06),
+            cost_estimated=True,
+            seed=seed,
+            metadata={"width": img.width, "height": img.height, "tripo_task_id": data.get("task_id"), "credits_consumed": credits,
+                      "aspect_ratio": aspect_ratio},
+        )
+
     async def execute(
         self,
         capability: ProviderCapability,
@@ -304,6 +349,10 @@ class GeminiImageAdapter(ProviderAdapter):
                 seed=seed,
                 metadata={**meta, "demo_mode": True, "capability": capability.value},
             )
+
+        if model.startswith("tripo:"):
+            return await self._execute_via_tripo_image(model, prompt, out_file, reference_files, aspect_ratio, transparent,
+                                                       bool(params.get("use_reference_image")), progress_cb, seed)
 
         # ONLY call Meshy's paid Image API when the user explicitly selected a `meshy:*` model
         if model.startswith("meshy:"):

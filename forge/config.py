@@ -118,6 +118,8 @@ class ForgeConfig(BaseModel):
     tripo_auto_size: bool = True
     # A signed-in service's 3D model (svc:<service>/<model>) for Make 3D; empty uses default_3d_provider.
     default_3d_service_model: str = ""
+    # Named Make 3D setups saved from the 3D window: {"name", "model", "settings"} each.
+    presets_3d: list[dict[str, Any]] = Field(default_factory=list)
     # Watched folder for models made by hand on a website (forge/model_inbox.py). An empty folder means off.
     model_inbox_dir: str = ""
     model_inbox_project: str = ""

@@ -288,7 +288,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Forge Asset Maker API",
-    version="1.1.1",
+    version="1.1.2",
     description="Playful, lightweight, agent-drivable asset maker for game prototyping",
     lifespan=lifespan,
 )

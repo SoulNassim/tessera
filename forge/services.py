@@ -14,6 +14,7 @@ import hashlib
 import html
 import http.server
 import json
+import logging
 import secrets
 import socket
 import subprocess
@@ -44,9 +45,23 @@ SERVICES: dict[str, dict[str, str]] = {
 CLIENT_METADATA_URL = brand.SITE + "oauth/client.json"
 CALLBACK_PATH = "/api/services/callback"
 PROTOCOL_VERSION = "2025-06-18"
+# The version each service agreed to, when it is not ours (Tripo only takes 2025-11-25 and newer).
+_versions: dict[str, str] = {}
+
+
+def _version(service: str) -> str:
+    return _versions.get(service, PROTOCOL_VERSION)
+
+
+def _supported_versions(text: str) -> list[str]:
+    """The versions a server lists when it refuses ours: "Unsupported protocol version (supported versions: a,b)"."""
+    import re
+
+    return sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}", text if "version" in text.lower() else "")))
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 MAX_RESULT_CHARS = 12000
 
+log = logging.getLogger(__name__)
 _lock = threading.RLock()
 _pending: dict[str, dict[str, Any]] = {}  # OAuth state -> {service, verifier, redirect_uri, started}
 _sessions: dict[str, str] = {}  # service -> MCP session id
@@ -210,7 +225,7 @@ def start_sign_in(service: str, redirect_uri: str) -> str:
     if "offline_access" in (auth.get("scopes_supported") or []) and "offline_access" not in scopes.split():
         scopes = f"{scopes} offline_access".strip()
     with _lock:
-        for key in [k for k, v in _pending.items() if time.time() - v["started"] > 900]:
+        for key in [k for k, v in _pending.items() if time.time() - v["started"] > SIGN_IN_TTL_S]:
             _pending.pop(key, None)
         _pending[state] = {"service": service, "verifier": verifier, "redirect_uri": redirect_uri, "started": time.time(), "auth": auth}
     params = {"response_type": "code", "client_id": client_info["client_id"], "redirect_uri": redirect_uri, "state": state,
@@ -271,30 +286,55 @@ def handle_callback(state: str, code: str, error: str = "", error_description: s
 
 
 _loopbacks: dict[int, list[http.server.HTTPServer]] = {}
-LOOPBACK_TTL_S = 900
+_loopback_timers: dict[int, threading.Timer] = {}
+SIGN_IN_TTL_S = 1800  # how long a started sign-in (and its loopback listener) waits for the browser
+LOOPBACK_TTL_S = SIGN_IN_TTL_S
+
+
+def _arm_loopback_timer(port: int, servers: list[http.server.HTTPServer]) -> None:
+    """(Re)start the countdown that closes the listener; each new sign-in gets the full time again."""
+    with _lock:
+        old = _loopback_timers.pop(port, None)
+        if old:
+            old.cancel()
+        timer = threading.Timer(LOOPBACK_TTL_S, _stop_loopback, args=(port, servers))
+        timer.daemon = True
+        _loopback_timers[port] = timer
+    timer.start()
 
 
 def _loopback(port: int) -> None:
     """Listen on localhost:<port> for one sign-in's /callback (both IPv4 and IPv6, since browsers may resolve
     localhost to either), then stop. Kept for LOOPBACK_TTL_S so a slow sign-in still lands."""
     with _lock:
-        if port in _loopbacks:
-            return
+        running = _loopbacks.get(port)
+    if running:
+        _arm_loopback_timer(port, running)
+        return
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802 — http.server's name
-            parts = urlsplit(self.path)
-            if parts.path != "/callback":
-                self.send_error(404)
-                return
-            query = {k: v[0] for k, v in parse_qs(parts.query).items()}
-            title, text, ok, _ = handle_callback(query.get("state", ""), query.get("code", ""), query.get("error", ""), query.get("error_description", ""))
+        def _send(self, status: int, title: str, text: str, ok: bool) -> None:
             body = callback_page(title, text, ok).encode()
-            self.send_response(200 if ok else 400)
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802 — http.server's name
+            parts = urlsplit(self.path)
+            log.info("Sign-in callback on port %s: %s", port, parts.path)
+            if parts.path.rstrip("/") != "/callback":
+                self._send(404, "Not a sign-in page", "This address only finishes a sign-in started from Tessera.", False)
+                return
+            query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+            try:
+                title, text, ok, _ = handle_callback(query.get("state", ""), query.get("code", ""), query.get("error", ""),
+                                                     query.get("error_description", ""))
+            except Exception as exc:  # a crash here would leave the browser on an empty page
+                log.exception("Sign-in callback failed")
+                title, text, ok = "Sign-in failed", str(exc) or exc.__class__.__name__, False
+            self._send(200 if ok else 400, title, text, ok)
             if ok:
                 threading.Thread(target=_stop_loopback, args=(port,), daemon=True).start()
 
@@ -318,14 +358,18 @@ def _loopback(port: int) -> None:
         _loopbacks[port] = servers
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    timer = threading.Timer(LOOPBACK_TTL_S, _stop_loopback, args=(port,))
-    timer.daemon = True
-    timer.start()
+    _arm_loopback_timer(port, servers)
 
 
-def _stop_loopback(port: int) -> None:
+def _stop_loopback(port: int, only: list[http.server.HTTPServer] | None = None) -> None:
+    """Close the listener on `port`; with `only`, just when it is still that one (an old timer leaves a newer one alone)."""
     with _lock:
+        if only is not None and _loopbacks.get(port) is not only:
+            return
         servers = _loopbacks.pop(port, [])
+        timer = _loopback_timers.pop(port, None)
+    if timer:
+        timer.cancel()
     for server in servers:
         server.shutdown()
         server.server_close()
@@ -369,7 +413,7 @@ def _parse(resp: httpx.Response, request_id: int) -> dict[str, Any]:
 
 def _post(service: str, payload: dict[str, Any], retry: bool = True) -> httpx.Response:
     headers = {"Authorization": f"Bearer {_access_token(service)}", "Accept": "application/json, text/event-stream",
-               "Content-Type": "application/json", "MCP-Protocol-Version": PROTOCOL_VERSION}
+               "Content-Type": "application/json", "MCP-Protocol-Version": _version(service)}
     if _sessions.get(service) and payload.get("method") != "initialize":
         headers["Mcp-Session-Id"] = _sessions[service]
     with httpx.Client(timeout=httpx.Timeout(300.0, connect=15.0)) as client:
@@ -381,11 +425,23 @@ def _post(service: str, payload: dict[str, Any], retry: bool = True) -> httpx.Re
 
 
 def _initialize(service: str) -> None:
-    resp = _post(service, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
-                           "params": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "Tessera Studio", "version": "2"}}})
+    def start() -> httpx.Response:
+        return _post(service, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                               "params": {"protocolVersion": _version(service), "capabilities": {},
+                                          "clientInfo": {"name": "Tessera Studio", "version": "2"}}})
+
+    resp = start()
+    offered = _supported_versions(resp.text) if resp.status_code == 400 else []
+    if offered and _version(service) not in offered:
+        # Take the oldest version it speaks: the nearest to the one Tessera was written against.
+        _versions[service] = offered[0]
+        resp = start()
     if resp.status_code >= 400:
         raise ServiceError(f"{_spec(service)['label']} error {resp.status_code}: {resp.text[:200]}")
     message = _parse(resp, 0)
+    agreed = str((message.get("result") or {}).get("protocolVersion") or "")
+    if agreed and agreed != _version(service):
+        _versions[service] = agreed
     if "error" in message:
         raise ServiceError(f"{_spec(service)['label']}: {message['error'].get('message', message['error'])}")
     if resp.headers.get("mcp-session-id"):

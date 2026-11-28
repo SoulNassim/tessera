@@ -229,3 +229,55 @@ async def test_connect_falls_back_to_the_other_tripo_region(monkeypatch: pytest.
     balance, host = await tripo.connect("ai-key")
     assert balance["balance"] == 5 and host == "https://openapi.tripo3d.ai/v3"
     assert len(seen) == 2
+
+
+async def test_tripo_draws_a_picture_from_text_or_references(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    from forge.providers.gemini_image import GeminiImageAdapter
+
+    png = BytesIO()
+    Image.new("RGBA", (8, 8), (255, 0, 0, 255)).save(png, format="PNG")
+    fake = FakeTripo(monkeypatch)
+
+    async def get(self: Any, url: str, **kwargs: Any) -> httpx.Response:
+        if "/tasks/" in url:
+            return httpx.Response(200, json={"code": 0, "data": {"status": "success", "progress": 100, "credits_consumed": 6,
+                                                                  "output": {"generated_image_url": "https://cdn.test/p.png"}}})
+        return httpx.Response(200, content=png.getvalue())
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    monkeypatch.setattr(tripo.asyncio, "sleep", lambda *_: _done())
+    save_config({"tripo_api_key": "good"})
+    out = tmp_path / "out"
+    out.mkdir()
+    adapter = GeminiImageAdapter()
+    res = await adapter.execute(ProviderCapability.TEXT_TO_IMAGE, "a knight", out, "a",
+                                params={"model": "tripo:chat_image_2.5_flare", "aspect_ratio": "16:9", "remove_background": True})
+    body = fake.bodies("/generation/text-to-image")[0]
+    assert body["model"] == "chat_image_2.5_flare" and body["size"] == "2048x1152" and body["background"] == "transparent"
+    assert res.provider == "tripo_image" and (out / "a.png").is_file() and res.metadata["credits_consumed"] == 6
+
+    ref = tmp_path / "ref.png"
+    ref.write_bytes(png.getvalue())
+    await adapter.execute(ProviderCapability.IMAGE_EDIT, "same knight, red cape", out, "b", reference_files=[ref, ref],
+                          params={"model": "tripo:seedream_v4", "use_reference_image": True})
+    body = fake.bodies("/generation/image-to-image")[0]
+    assert body["model"] == "seedream_v5"  # image-to-image only takes the newer Seedream
+    assert body["input"] == "file_abc" and body["inputs"] == ["file_abc"]
+
+
+async def _done() -> None:
+    return None
+
+
+def test_tripo_image_models_are_offered_with_the_key() -> None:
+    from forge import asset_studio
+
+    assert not any(m["available"] for m in asset_studio.list_image_models() if m["id"].startswith("tripo:"))
+    save_config({"tripo_api_key": "good"})
+    tripo_models = [m for m in asset_studio.list_image_models() if m["id"].startswith("tripo:")]
+    assert len(tripo_models) == len(tripo.IMAGE_MODELS) and all(m["available"] for m in tripo_models)
+    assert any(m["label"] == "Tripo · Nano Banana Pro" for m in tripo_models)

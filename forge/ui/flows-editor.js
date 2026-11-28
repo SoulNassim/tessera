@@ -568,7 +568,9 @@ const valueLabel = (f, v) => choicesOf(f).find((c) => c.value === v)?.label || (
 
 // ---------- the AI model of a step ----------
 
-const LOGOS = { Gemini: "/ui/logos/gemini.svg", Meshy: "/ui/logos/meshy.png", ElevenLabs: "/ui/logos/elevenlabs.svg", Higgsfield: "/ui/logos/higgsfield.png", fal: "/ui/logos/fal.png" };
+const LOGOS = { Gemini: "/ui/logos/gemini.svg", Meshy: "/ui/logos/meshy.png", ElevenLabs: "/ui/logos/elevenlabs.svg", Higgsfield: "/ui/logos/higgsfield.png", fal: "/ui/logos/fal.png", Tripo: "/ui/logos/tripo.svg" };
+// Where a model runs, for the line under its name: "via Meshy", "on this PC", nothing for a service's own model.
+const viaText = (o) => !o?.who || o.who === o.name ? "" : o.who === "This PC" ? "on this PC" : `via ${o.who}`;
 const logo = (who) => `<span class="fl-logo">${LOGOS[who] ? `<img src="${LOGOS[who]}" alt="">` : who ? esc(who[0]) : ic("sparkle")}</span>`;
 
 async function loadMakers() {
@@ -595,7 +597,8 @@ function makerOf(node, f) {
 
 function makerButton(node, f, attr) {
   const { auto, option } = makerOf(node, f);
-  const under = auto ? "Automatic" : [option.who !== option.name && option.who, option.price].filter(Boolean).join(" · ") || "Your choice";
+  const where = viaText(option);
+  const under = (auto ? ["Automatic", where] : [where, option.price]).filter(Boolean).join(" · ") || "Your choice";
   return `<button type="button" class="fl-model${auto ? "" : " own"}" ${attr} data-act="maker" title="Choose the AI model" aria-haspopup="listbox">${logo(option?.who)}<span><b>${esc(option?.name || "Automatic")}</b><small>${esc(option ? under : "Tessera picks one that's connected")}</small></span>${ic("down")}</button>`;
 }
 
@@ -608,14 +611,17 @@ async function makerMenu(node, f, anchor) {
     const q = box.value.trim().toLowerCase(), all = makerOptions(node, f), now = makerOf(node, f);
     const usable = (o) => o.ready || makers.demo;
     const auto = all.find((o) => o.id === makers.automatic[f.makes === "sound" ? node.fields.kind : f.makes] && usable(o));
-    const row = (value, who, name, note, price, on) => `<button type="button" role="option" aria-selected="${on}" data-act="choice" data-node="${node.id}" data-for="${f.id}" data-value="${esc(value)}" class="${on ? "now" : ""}">${logo(who)}<span><b>${esc(name)}</b>${note ? `<small>${esc(note)}</small>` : ""}</span>${price ? `<em>${esc(price)}</em>` : ""}${on ? ic("check") : ""}</button>`;
-    const why = !auto ? "Uses what you connect" : f.makes === "pixel" ? `${auto.name}: your best one for pixel art` : f.makes === "sound" ? auto.name : `${auto.name}, as set in Settings`;
-    const hits = all.filter((o) => usable(o) && (!q || `${o.who} ${o.name} ${o.note}`.toLowerCase().includes(q)));
+    const row = (value, who, name, note, price, on, by = "") => `<button type="button" role="option" aria-selected="${on}" data-act="choice" data-node="${node.id}" data-for="${f.id}" data-value="${esc(value)}" class="${on ? "now" : ""}${value ? " in" : ""}">${value ? "" : logo(who)}<span><b>${esc(name)}</b>${by || note ? `<small>${[by && `by ${by}`, note].filter(Boolean).map(esc).join(" · ")}</small>` : ""}</span>${price ? `<em>${esc(price)}</em>` : ""}${on ? ic("check") : ""}</button>`;
+    // One header per service you pay through: its logo, how it is connected, how many models it brings.
+    const head = (who, mine) => `<div class="fl-via">${logo(who)}<span><b>${esc(who)}</b><small>${esc([mine[0]?.via, plural(mine.length, "model")].filter(Boolean).join(" · "))}</small></span></div>`;
+    const on = viaText(auto) ? ` ${viaText(auto)}` : "";
+    const why = !auto ? "Uses what you connect" : f.makes === "pixel" ? `${auto.name}${on}: your best one for pixel art` : f.makes === "sound" ? `${auto.name}${on}` : `${auto.name}${on}, as set in Settings`;
+    const hits = all.filter((o) => usable(o) && (!q || `${o.who} ${o.name} ${o.note} ${o.by}`.toLowerCase().includes(q)));
     const groups = [...new Set(hits.map((o) => o.who))];
     const closed = q ? [] : [...new Set(all.map((o) => o.who))].filter((who) => !all.some((o) => o.who === who && usable(o)));
     list.innerHTML = (q ? "" : row("", "", "Automatic", why, "", now.auto))
-      + groups.map((who) => `<span class="fl-label">${esc(who)}</span>${hits.filter((o) => o.who === who).map((o) => row(o.id, o.who, o.name, o.note, o.price, !now.auto && now.option.id === o.id)).join("")}`).join("")
-      + (closed.length ? `<span class="fl-label">Not connected</span>${closed.map((who) => `<button type="button" class="shut" data-act="connect">${logo(who)}<span><b>${esc(who)}</b><small>${plural(all.filter((o) => o.who === who).length, "AI model")}</small></span><em>Connect</em></button>`).join("")}` : "")
+      + groups.map((who) => { const mine = hits.filter((o) => o.who === who); return `<div class="fl-group">${head(who, mine)}${mine.map((o) => row(o.id, o.who, o.name, o.note, o.price, !now.auto && now.option.id === o.id, o.by)).join("")}</div>`; }).join("")
+      + (closed.length ? `<span class="fl-label">Not connected</span>${closed.map((who) => `<button type="button" class="shut" data-act="connect">${logo(who)}<span><b>${esc(who)}</b><small>${esc(all.find((o) => o.who === who && o.need)?.need || plural(all.filter((o) => o.who === who).length, "AI model"))}</small></span><em>${all.some((o) => o.who === who && o.need) ? "Add key" : "Connect"}</em></button>`).join("")}` : "")
       || `<p class="fl-none">No AI model called that.</p>`;
     box.hidden = all.filter(usable).length < 9;
     el._place();

@@ -130,6 +130,11 @@ def _service_models(service: str, kind: str) -> list[dict[str, Any]]:
         schema = services.tool_schema(service, "creative_generate_image")["inputSchema"]
         enum = (schema.get("properties", {}).get("model_id") or {}).get("enum") or []
         return [entry(m, _pretty(m)) for m in enum if m not in SKIP_MODELS]
+    if service == "tripo" and kind == "3d":
+        # The Studio sign-in makes 3D only; its image tools redraw pictures, they don't draw from text.
+        from forge import tripo_studio
+
+        return [entry(version, name, note=note, family=family) for version, (family, name, note) in tripo_studio.MODELS.items()]
     if service == "higgsfield" and kind in ("image", "3d"):
         items = [i for i in (_call(service, "models_explore", {"action": "list", "type": kind, "limit": 100}) or {}).get("items", []) if i.get("id")]
         if kind == "image":
@@ -162,10 +167,21 @@ def parse(model_id: str) -> tuple[str, str]:
 # ---------- generating ----------
 
 def generate(model_id: str, kind: str, prompt: str, references: list[Path], out_dir: Path, stem: str,
-             aspect_ratio: str = "", transparent: bool = False) -> Path:
+             aspect_ratio: str = "", transparent: bool = False, options: dict[str, Any] | None = None) -> Path:
     """Run one generation and download its file. `transparent` runs the service's own background remover after
     the image (a second, small charge), since the image models themselves paint a background."""
     service, model = parse(model_id)
+    if service == "tripo" and kind == "3d":
+        from forge import tripo_studio
+
+        try:
+            glb, _ = tripo_studio.make_3d(model, prompt, references, options=options)
+        except tripo_studio.StudioError as exc:
+            raise ServiceGenError(str(exc)) from exc
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / f"{stem}.glb"
+        target.write_bytes(glb)
+        return target
     if service == "elevenlabs" and kind == "image":
         urls = _elevenlabs_image(model, prompt, references, aspect_ratio, transparent)
     elif service == "higgsfield":

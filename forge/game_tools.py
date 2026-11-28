@@ -483,10 +483,17 @@ def glb_triangles(path: Path) -> int | None:
     return total
 
 
+def _tripo_ready() -> bool:
+    """Tripo can rig: with an API key, or through the Tripo Studio sign-in."""
+    from forge import tripo_studio
+
+    return bool(load_config().get_key("tripo")) or tripo_studio.signed_in()
+
+
 def rig_engine() -> str:
     """Who rigs and animates: Tripo when it is the 3D engine in Settings (or the only account), else Meshy."""
     cfg = load_config()
-    has_tripo = bool(cfg.get_key("tripo"))
+    has_tripo = _tripo_ready()
     if has_tripo and (cfg.default_3d_provider == "tripo" or not cfg.get_key("meshy")):
         return "tripo"
     return "meshy"
@@ -495,7 +502,7 @@ def rig_engine() -> str:
 def rig_engines() -> list[str]:
     """Every service that can rig with the keys on hand, the default first."""
     cfg = load_config()
-    have = [e for e in ("meshy", "tripo") if cfg.get_key(e)]
+    have = [e for e in ("meshy", "tripo") if (_tripo_ready() if e == "tripo" else cfg.get_key(e))]
     first = rig_engine()
     return [first, *[e for e in have if e != first]] if first in have else have or [first]
 
@@ -581,6 +588,8 @@ def model_suffix(data: bytes) -> str:
 
 
 async def _tripo_rig(ws_dir: Path, asset_rel: str, model_rel: str, settings: dict[str, Any]) -> list[str]:
+    if not load_config().get_key("tripo"):
+        return await _tripo_studio_rig(ws_dir, asset_rel, model_rel, settings)
     asset_path, meta, body = read_asset(ws_dir, asset_rel)
     model = _glb_source(ws_dir, model_rel, 150)
     key = _tripo_key()
@@ -602,9 +611,65 @@ async def _tripo_rig(ws_dir: Path, asset_rel: str, model_rel: str, settings: dic
     return created
 
 
+STUDIO_RIG = "studio:"  # a rig_task made through the Tripo Studio sign-in: "studio:<rigged model id>"
+
+
+async def _tripo_studio_rig(ws_dir: Path, asset_rel: str, model_rel: str, settings: dict[str, Any]) -> list[str]:
+    """Rig through the Tripo Studio sign-in: the GLB goes into the Tripo account, is rigged there and comes back."""
+    from forge import tripo_studio
+
+    asset_path, meta, body = read_asset(ws_dir, asset_rel)
+    model = _glb_source(ws_dir, model_rel, 150)
+    topology = str(settings.get("rig_type") or "biped")
+    try:
+        blob, rigged_id = await asyncio.to_thread(tripo_studio.rig, model, topology, str(settings.get("spec") or "tripo"))
+    except tripo_studio.StudioError as exc:
+        raise ValueError(str(exc)) from exc
+    rig_dir = output_dir(asset_path) / "rig"
+    rig_dir.mkdir(parents=True, exist_ok=True)
+    rigged = rig_dir / f"{asset_path.stem}-rigged-{time.strftime('%Y%m%d-%H%M%S')}{model_suffix(blob)}"
+    rigged.write_bytes(blob)
+    thumb = model.with_name(f"{model.stem}_thumb.png")
+    if thumb.is_file():
+        (rig_dir / f"{rigged.stem}_thumb.png").write_bytes(thumb.read_bytes())
+    created = [_ws_rel(ws_dir, rigged)]
+    meta = {**meta, "rig_task": f"{STUDIO_RIG}{rigged_id}", "rig_model": created[0], "rig_provider": "tripo", "rig_type": topology}
+    asset_path.write_text(serialize_frontmatter(meta, body), encoding="utf-8")
+    return created
+
+
+async def _tripo_studio_animate(ws_dir: Path, asset_rel: str, presets: list[str]) -> list[str]:
+    """Moves through the Tripo Studio sign-in: one GLB per move (Studio applies one motion per task)."""
+    from forge import tripo_studio
+
+    asset_path, meta, _ = read_asset(ws_dir, asset_rel)
+    rigged_id = str(meta["rig_task"]).removeprefix(STUDIO_RIG)
+    topology = str(meta.get("rig_type") or "biped")
+    clips = list(dict.fromkeys(str(p) for p in presets))
+    if not clips:
+        raise ValueError("Pick at least one animation.")
+    folder = output_dir(asset_path) / "animations"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    created: list[str] = []
+    for clip in clips:
+        try:
+            blob = await asyncio.to_thread(tripo_studio.animate, rigged_id, clip, topology)
+        except tripo_studio.StudioError as exc:
+            if created:  # keep the moves already paid for
+                break
+            raise ValueError(str(exc)) from exc
+        target = folder / f"{asset_path.stem}-{slugify(clip.split(':')[-1]) or 'move'}-{stamp}{model_suffix(blob)}"
+        target.write_bytes(blob)
+        created.append(_ws_rel(ws_dir, target))
+    return created
+
+
 async def _tripo_animate(ws_dir: Path, asset_rel: str, presets: list[str], names: list[str], in_place: bool) -> list[str]:
     """Tripo's animation presets on the asset's rig: one GLB with a clip per preset, five presets to a task."""
     asset_path, meta, _ = read_asset(ws_dir, asset_rel)
+    if str(meta.get("rig_task") or "").startswith(STUDIO_RIG):
+        return await _tripo_studio_animate(ws_dir, asset_rel, presets)
     known = {a["id"] for a in tripo.ANIMATIONS}
     clips = [p for p in dict.fromkeys(str(p) for p in presets) if p in known]
     if not clips:

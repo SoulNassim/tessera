@@ -1268,14 +1268,15 @@ function tripoAccountCard(cfg) {
   const t = state.tripo, keyed = !!cfg.tripo_configured;
   // Signing in to Tripo Studio (its MCP server, OAuth) is separate from the API key: it gives Tess Tripo's Studio tools.
   const sv = (state.services || []).find((s) => s.id === "tripo"), studio = !!sv?.connected, waiting = state.serviceWaiting === "tripo";
-  const studioStatus = studio ? "✓ Tripo Studio signed in · Tess can use it" : waiting ? "Finish signing in to Tripo Studio in your browser…" : sv?.error ? `Tripo Studio: ${sv.error}` : "";
+  const studioStatus = studio ? "✓ Tripo Studio signed in · makes 3D models, rigs and moves" : waiting ? "Finish signing in to Tripo Studio in your browser…" : sv?.error ? `Tripo Studio: ${sv.error}` : "";
   const credits = t?.balance ? `${Math.round(t.balance.balance).toLocaleString()} credits` : "";
-  const status = !keyed ? "Not connected" : t?.error ? `Key saved, but Tripo says: ${t.error}` : credits ? `Connected · ${credits}${t.balance.frozen ? ` (${Math.round(t.balance.frozen)} in use)` : ""}` : "Connected · checking credits…";
+  const status = !keyed ? (studio ? "" : "Not connected") : t?.error ? `Key saved, but Tripo says: ${t.error}` : credits ? `Connected · ${credits}${t.balance.frozen ? ` (${Math.round(t.balance.frozen)} in use)` : ""}` : "Connected · checking credits…";
   const isDefault = cfg.default_3d_provider === "tripo" && !cfg.default_3d_service_model;
+  const studioDefault = String(cfg.default_3d_service_model || "").startsWith("svc:tripo/");
   const sel = (key, entries) => `<select data-tripo-cfg="${key}" aria-label="${esc(key)}">${entries.map(([v, l]) => `<option value="${esc(v)}" ${v === cfg[key] ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const tog = (key, label, hint) => `<label class="mesh-toggle"><span class="switch"><input type="checkbox" data-tripo-cfg="${key}" ${cfg[key] ? "checked" : ""}><span></span></span><span>${label}<small>${hint}</small></span></label>`;
   const models = t?.models || { "v3.1-20260211": "Tripo 3.1 · best detail", "v3.0-20250812": "Tripo 3.0", "v2.5-20250123": "Tripo 2.5 · fastest", "P1-20260311": "Tripo P1 · low-poly", "P2-20260801": "Tripo P2 · low-poly with quads" };
-  const form = `<details class="acct-key" ${keyed ? "" : "open"}><summary>${keyed ? "Replace the key" : "Connect with an API key"}</summary>
+  const form = `<details class="acct-key" ${keyed || studio ? "" : "open"}><summary>${keyed ? "Replace the key" : studio ? "Add an API key too · only for Tripo's picture models" : "Connect with an API key"}</summary>
       <form class="acct-key-form tripo-connect-form"><input name="api_key" type="password" autocomplete="off" placeholder="tsk_…" aria-label="Tripo API key">
       <button class="mini">Connect</button><a href="https://platform.tripo3d.ai/api-keys" target="_blank" rel="noopener">Get a key ↗</a>
       <label class="inline"><input type="checkbox" name="make_default" ${isDefault ? "" : "checked"}> Use Tripo for new 3D models</label></form></details>`;
@@ -1290,12 +1291,12 @@ function tripoAccountCard(cfg) {
   const studioBtn = studio ? `<button class="ghost" data-service-disconnect="tripo" title="Sign out of Tripo Studio">Sign out of Studio</button>`
     : `<button class="${keyed ? "ghost" : "primary"}" data-service-connect="tripo" title="Sign in with your Tripo Studio account, no key needed">${waiting ? "Waiting…" : "Sign in to Studio"}</button>`;
   return `<div class="acct${(keyed && !t?.error) || studio ? " on" : ""}${waiting ? " wait" : ""}" data-acct="tripo">
-    <span class="acct-logo"><b>T</b></span>
+    <span class="acct-logo"><img src="/ui/logos/tripo.svg" alt=""></span>
     <div class="acct-text"><strong>Tripo</strong><small>3D models, rigs, animations, retopo and re-texturing</small>
-      <span class="acct-status">${keyed && !t?.error ? "✓ " : ""}${esc(status)}</span>${studioStatus ? `<span class="acct-status">${waiting ? `<i class="agent-spin"></i>` : ""}${esc(studioStatus)}</span>` : ""}${form}${defaults}</div>
+      ${status ? `<span class="acct-status">${keyed && !t?.error ? "✓ " : ""}${esc(status)}</span>` : ""}${studioStatus ? `<span class="acct-status">${waiting ? `<i class="agent-spin"></i>` : ""}${esc(studioStatus)}</span>` : ""}${form}${defaults}</div>
     <div class="acct-act">${keyed ? `${isDefault ? `<span class="chip">3D engine</span>` : `<button class="primary" data-tripo-default>Use for 3D</button>`}
       <a class="ghost btn" href="https://platform.tripo3d.ai/billing" target="_blank" rel="noopener">Credits ↗</a>
-      <button class="ghost" data-tripo-disconnect>Disconnect</button>` : ""}${studioBtn}</div></div>`;
+      <button class="ghost" data-tripo-disconnect>Disconnect</button>` : studio ? (studioDefault ? `<span class="chip">3D engine</span>` : `<button class="primary" data-tripo-default="studio">Use for 3D</button>`) : ""}${studioBtn}</div></div>`;
 }
 
 $("#settingsView").addEventListener("submit", async (event) => {
@@ -1331,7 +1332,11 @@ $("#settingsView").addEventListener("click", async (event) => {
   const t = event.target.closest("[data-tripo-default],[data-tripo-disconnect]");
   if (!t) return;
   try {
-    if (t.dataset.tripoDefault !== undefined) { await api("/api/config", { method: "PUT", body: { default_3d_provider: "tripo", default_3d_service_model: "" } }); toast("New 3D models are made with Tripo"); }
+    if (t.dataset.tripoDefault !== undefined) {
+      const body = t.dataset.tripoDefault === "studio" ? { default_3d_service_model: "svc:tripo/v3.1-20260211" } : { default_3d_provider: "tripo", default_3d_service_model: "" };
+      await api("/api/config", { method: "PUT", body });
+      toast("New 3D models are made with Tripo");
+    }
     else { state.tripo = await api("/api/tripo", { method: "DELETE" }); toast("Tripo disconnected"); }
     state.studio = null;
     await renderSettings();
@@ -1525,8 +1530,21 @@ const MAKER_STEPS = [
   ["sound", "Sounds & voices", "Effects, music and lines"],
 ];
 // Makers that hand back a transparent picture themselves (forge/local_ai/cutout.py has_own_cutout).
-const ownCut = (id) => /^(meshy:|svc:|elevenlabs:gpt-image)/.test(String(id || ""));
+const ownCut = (id) => /^(meshy:|svc:|elevenlabs:gpt-image|tripo:chat_image_2\.5)/.test(String(id || ""));
 const localSpeed = (m) => String(m?.speed || "").split(" an image")[0].replace(/^about /, "≈ ");
+
+// Who made a model, when that isn't the service it runs on (Meshy and ElevenLabs resell other labs' models).
+// Mirrors LABS in forge/flow_models.py.
+const LABS = [["gpt-image", "OpenAI"], ["gpt image", "OpenAI"], ["nano-banana", "Google"], ["nano banana", "Google"], ["gemini", "Google"],
+  ["seedream", "ByteDance"], ["bytedance", "ByteDance"], ["flux", "Black Forest Labs"], ["sdxl", "Stability AI"], ["stable", "Stability AI"],
+  ["ideogram", "Ideogram"], ["kling", "Kuaishou"], ["krea", "Krea"], ["recraft", "Recraft"], ["runway", "Runway"], ["wan-", "Alibaba"], ["wan ", "Alibaba"]];
+function labOf(id, name, who = "") {
+  const text = `${id} ${name}`.toLowerCase();
+  const lab = (LABS.find(([key]) => text.includes(key)) || [])[1] || "";
+  return lab.toLowerCase() === String(who).toLowerCase() ? "" : lab;
+}
+const WHO_LOGO = { meshy: "/ui/logos/meshy.png", elevenlabs: "/ui/logos/elevenlabs.svg", fal: "/ui/logos/fal.png", higgsfield: "/ui/logos/higgsfield.png", tripo: "/ui/logos/tripo.svg", gemini: "/ui/logos/gemini.svg" };
+const whoLogo = (who) => { const src = WHO_LOGO[String(who || "").toLowerCase()]; return `<span class="mk-logo">${src ? `<img src="${src}" alt="">` : esc(String(who || "?")[0])}</span>`; };
 
 function whereTag(m) {
   const text = m.where === "pc" ? WHERE.pc : m.where === "key" ? `Your ${m.who || ""} key`.replace("  ", " ") : `${m.who || "Service"} credits`;
@@ -1542,17 +1560,29 @@ function makerChoices(step, cfg) {
     const pc = lm("image").filter((m) => m.installed || !LOCAL_WONT.has(m.fit)).map((m) => ({
       id: `local:${m.id}`, name: m.label, where: "pc", ready: m.installed && !(m.missing_deps || []).length,
       act: m.installed ? "Install its dependencies" : "Install on This PC", setup: "local", speed: localSpeed(m), price: "free", refs: false, own: false,
-      note: m.personal_only ? "Personal use only" : "" }));
+      note: m.personal_only ? "Personal use only" : "", by: labOf(m.id, m.label) }));
     const keys = (studio.models || []).filter((m) => !m.local).map((m) => {
       const [who, ...rest] = m.label.split(" · ");
-      return { id: m.id, name: rest.join(" · ") || m.label, who, where: m.via === "signed in" ? "svc" : "key", ready: !!m.available, act: `Connect ${who}`, setup: "accounts",
+      const name = rest.join(" · ") || m.label;
+      // Signed in to Tripo Studio but no API key: say which of Tripo's two logins is missing.
+      const keyOnly = who === "Tripo" && !m.available && (state.services || []).some((x) => x.id === "tripo" && x.connected);
+      return { id: m.id, name, who, by: labOf(m.id, name, who), where: m.via === "signed in" ? "svc" : "key", ready: !!m.available,
+        act: keyOnly ? "Add your Tripo API key" : `Connect ${who}`, note: keyOnly ? "Studio sign-in is chat only" : "", setup: "accounts",
         speed: "", price: m.price ? `$${m.price.toFixed(3)}` : "", refs: true, own: ownCut(m.id) };
     });
     const svc = (sm.image || []).map((m) => {
       const [who, ...rest] = m.label.split(" · ");
-      return { id: m.id, name: rest.join(" · ") || m.label, who, where: "svc", ready: true, speed: "", price: "credits", refs: true, own: true };
+      const name = (rest.join(" · ") || m.label).replace(/^Bytedance /, "");
+      return { id: m.id, name, who, by: labOf(m.id, name, who), where: "svc", ready: true, speed: "", price: "credits", refs: true, own: true };
     });
     return [...pc, ...keys, ...svc];
+  }
+  if (step === "3d") {
+    const all = (state.flowBook?.options || {})["3d"] || [];
+    // Signed in to Tripo Studio without a key: its models are listed once, under the sign-in.
+    const studio = all.some((o) => o.id.startsWith("svc:tripo/"));
+    return all.filter((o) => !(studio && !o.ready && o.id.startsWith("tripo:"))).map((o) => ({ id: o.id, name: o.name, who: o.who, by: o.by, where: o.id.startsWith("svc:") ? "svc" : "key",
+      ready: !!o.ready, act: o.need ? "Add a key" : `Connect ${o.who}`, setup: "accounts", speed: "", price: o.price && o.price !== `${o.who} credits` ? o.price : "credits", note: o.note }));
   }
   if (step === "cut") {
     const bi = lm("cutout").find((m) => m.id === "birefnet");
@@ -1591,6 +1621,14 @@ function currentMaker(step, cfg, list = makerChoices(step, cfg)) {
   return list.find((m) => m.ready) || list[0];
 }
 
+// "by Google · runs on Meshy" under a picked model's name.
+function makerBy(m) {
+  const by = m.by || labOf(m.id || "", m.name || "", m.who);
+  const on = m.who && m.where !== "pc" && m.who !== m.name ? `runs on ${m.who}` : "";
+  const text = [by && `by ${by}`, on].filter(Boolean).join(" · ");
+  return text ? `<span class="mk-by">${esc(text)}</span>` : "";
+}
+
 function makerCaps(step, m) {
   if (step !== "image") return m.note ? `<small class="mk-note">${esc(m.note)}</small>` : "";
   return `<div class="mk-caps"><span class="${m.refs ? "good" : "no"}">style refs</span><span>${m.own ? "transparent built in" : "needs a cut-out"}</span>${m.note ? `<span class="warn">${esc(m.note)}</span>` : ""}</div>`;
@@ -1601,19 +1639,28 @@ function makerPicker(step, cfg, { title, pickAttr = "data-maker-pick", current =
   const cur = current ? list.find((m) => m.id === current) || { id: current } : currentMaker(step, cfg, list);
   const groups = [["pc", "On this PC · free, nothing leaves your computer"], ["key", "Your API keys · billed to that account"], ["svc", "Signed-in services · paid in their credits"]];
   const empty = { pc: step === "mesh" ? "Nothing for this step runs on this PC yet." : step === "sound" ? "Nothing for this step runs on this PC yet." : "" };
-  return `<div class="mk-picker" role="group" aria-label="${esc(title)}">
+  return `<div class="mk-picker${step === "3d" ? " compact" : ""}" role="group" aria-label="${esc(title)}">
     <div class="mk-picker-head"><strong>${esc(title)}</strong><small>${step === "sound" ? "Sounds use whichever of these is connected." : pickAttr === "data-cmp-maker" ? "Just for this run. The default is in Settings → New art." : "Pick once here. Any Generate window can switch for one run."}</small></div>
     ${step === "cut" ? `<label class="mk-own"><input type="checkbox" data-maker-own ${cfg.cutout_prefer_own !== false ? "checked" : ""}><span><b>Let the image maker cut out when it can</b><small>Meshy, GPT Image and signed-in services return transparent pictures themselves. Off: this PC's cutter does every image.</small></span></label>` : ""}
     ${groups.map(([w, label]) => {
       const items = list.filter((m) => m.where === w);
       if (!items.length) return empty[w] ? `<div class="mk-group"><div class="mk-eyebrow">${label}</div><p class="mk-empty">${empty[w]} <button type="button" class="link-btn" data-settings-tab="local">This PC</button></p></div>` : "";
-      return `<div class="mk-group"><div class="mk-eyebrow">${label}</div><div class="mk-tiles">${items.map((m) => `
+      const tile = (m) => `
         <button type="button" class="mk-tile${m.id === cur?.id ? " on" : ""}${m.ready ? "" : " dim"}" ${m.ready ? `${pickAttr}="${esc(step)}|${esc(m.id)}"` : `data-maker-setup="${esc(m.setup || "accounts")}"`}>
           <span class="mk-tile-top"><strong>${esc(m.name)}</strong>${m.id === cur?.id ? `<em>✓</em>` : ""}</span>
+          ${m.by ? `<span class="mk-by">by ${esc(m.by)}</span>` : ""}
           ${makerCaps(step, m)}
           <span class="mk-meta"><span>${esc(m.speed || "")}</span><span>${esc(m.price || "")}</span></span>
           ${m.ready ? "" : `<span class="mk-act">${esc(m.act || "Set up")} →</span>`}
-        </button>`).join("")}</div></div>`;
+        </button>`;
+      // Keys and signed-in services: one block per service you pay, so it is plain who runs each model.
+      const whos = w === "pc" ? [""] : [...new Set(items.map((m) => m.who || ""))];
+      return `<div class="mk-group"><div class="mk-eyebrow">${label}</div>${whos.map((who) => {
+        const mine = items.filter((m) => w === "pc" || (m.who || "") === who);
+        const head = w === "pc" || !who || (mine.length === 1 && mine[0].name === who) ? ""
+          : `<div class="mk-svc">${whoLogo(who)}<b>${esc(who)}</b><small>${w === "svc" ? "signed in" : "your key"} · ${mine.length} model${mine.length === 1 ? "" : "s"}</small></div>`;
+        return `${head}<div class="mk-tiles">${mine.map(tile).join("")}</div>`;
+      }).join("")}</div>`;
     }).join("")}</div>`;
 }
 
@@ -3661,9 +3708,19 @@ async function openPreview(action, source = "", instruction = "") {
     if (action === "animate") { state.preview = { ...req, picked: [], search: "" }; return renderAnimateSheet(); }
     if (req.audio) { state.preview = req; return renderAudioSheet(); }
     const bible = action === "variant" || action === "edit" || action === "views" ? false : req.use_bible !== false;
-    state.preview = applyBible({ ...req, model3d: String(req.model || "").startsWith("svc:") ? req.model : "", use_bible: bible, instruction, references: req.references.map((r) => ({ ...r, on: true })) });
+    state.preview = applyBible({ ...req, model3d: action === "make_3d" ? req.model || "" : "", use_bible: bible, instruction, references: req.references.map((r) => ({ ...r, on: true })) });
     renderPreview();
+    if (action === "make_3d") loadFlowBook();
   } catch (err) { toast(err.message, true); }
+}
+
+// Every 3D model Tessera can use, ready or not (the same list as the Node Studio). Redraws the 3D window when it arrives.
+function loadFlowBook() {
+  return api("/api/flows/models").then((book) => {
+    state.flowBook = book;
+    const p = state.preview;
+    if (p?.action === "make_3d" && $("#dialog")?.open) { syncPreviewFields(); renderPreview(); }
+  }).catch(() => {});
 }
 
 function refLabel(r) {
@@ -3707,8 +3764,10 @@ document.addEventListener("click", (event) => {
   const p = state.preview;
   if (b.matches("[data-cmp-maker-open]")) { p.makerOpen = !p.makerOpen; return renderPreview(); }
   if (b.dataset.cmpMaker) {
-    p.model = b.dataset.cmpMaker.split("|")[1];
+    const [step, id] = b.dataset.cmpMaker.split("|");
+    p.model = id;
     p.makerOpen = false;
+    if (step === "3d") { p.model3d = id; return rebuildPreview(); }
     return renderPreview();
   }
   if (b.dataset.cmpView) { p.promptView = b.dataset.cmpView; return renderPreview(); }
@@ -3721,6 +3780,7 @@ const PART_ROLE = { bible: "Style bible", subject: "Subject", style: "Style rule
 async function studioOptions() {
   if (!state.studio) state.studio = await api("/api/studio/options").catch(() => ({ models: [], kinds: [], selected: "" }));
   if (!state.serviceModels) loadServiceModels();
+  if (!state.flowBook) loadFlowBook();  // the 3D picker's list, asked for early so it's there when the window opens
   return state.studio;
 }
 
@@ -3741,39 +3801,6 @@ const aspectOptions = (value) => [...new Set([value || "1:1", ...ASPECTS])].map(
 
 // Where a studio model runs: "keys" (Tessera's providers, with your API keys) or a signed-in service's id.
 const modelSource = (model) => (String(model || "").startsWith("svc:") ? model.slice(4).split("/")[0] : "keys");
-
-function sourcePicker(p, kind) {
-  const list = state.serviceModels?.[kind] || [];
-  const services = [...new Map(list.map((m) => [m.service, m.label.split(" · ")[0]])).entries()];
-  const current = modelSource(kind === "3d" ? p.model3d : p.model);
-  // The default can be a signed-in service whose models haven't arrived yet: show it chosen, not "keys".
-  if (current !== "keys" && !services.some(([id]) => id === current)) services.push([current, humanize(current)]);
-  const keysLabel = kind === "3d" ? "Tessera · Meshy / Tripo settings" : "Tessera · your API keys";
-  return `<label class="model-pick">Source <select id="pvSource">
-    <option value="keys" ${current === "keys" ? "selected" : ""}>${keysLabel}</option>
-    ${services.map(([id, label]) => `<option value="${esc(id)}" ${current === id ? "selected" : ""}>${esc(label)} · signed in (MCP)</option>`).join("")}
-    ${state.serviceModels?.loading ? `<option disabled>Checking signed-in services…</option>` : ""}</select></label>`;
-}
-
-function serviceModelOptions(kind, service, selected) {
-  const list = (state.serviceModels?.[kind] || []).filter((m) => m.service === service);
-  const pending = selected && selected.startsWith(`svc:${service}/`) && !list.some((m) => m.id === selected)
-    ? `<option value="${esc(selected)}" selected>${esc(humanize(selected.split("/").pop()))}${state.serviceModels?.loading ? " · loading…" : ""}</option>` : "";
-  return pending + list.map((m) => `<option value="${esc(m.id)}" ${m.id === selected ? "selected" : ""}>${esc(m.label.split(" · ").slice(1).join(" · "))}</option>`).join("");
-}
-
-// Each service's own recommended model, picked when the user switches to it.
-const SERVICE_DEFAULT_MODEL = { "elevenlabs/image": "svc:elevenlabs/gpt-image-2.5-sunburst", "higgsfield/image": "svc:higgsfield/gpt_image_2_5", "higgsfield/3d": "svc:higgsfield/meshy_v7_image_to_3d" };
-
-function onSourceChange(kind) {
-  const p = state.preview;
-  const source = $("#pvSource").value;
-  const pick = source === "keys"
-    ? (kind === "3d" ? "" : (state.studio.models.find((m) => m.id === state.studio.selected && m.available) || state.studio.models.find((m) => m.available) || {}).id || "")
-    : (state.serviceModels[kind].find((m) => m.id === SERVICE_DEFAULT_MODEL[`${source}/${kind}`]) || state.serviceModels[kind].find((m) => m.service === source) || {}).id || "";
-  if (kind === "3d") p.model3d = pick; else p.model = pick;
-  renderPreview();
-}
 
 function renderPreview() {
   const p = state.preview;
@@ -3798,8 +3825,9 @@ function renderPreview() {
   // Not enough credits for this model: say so and don't let it start a run that will fail.
   const short = !demo && is3d && source === "keys" && credits3d != null && credits3d < need;
   const cfgNow = state.agentCfg || {};
-  const makers = is3d ? [] : makerChoices("image", cfgNow);
-  const maker = makers.find((m) => m.id === p.model) || { id: p.model, name: model?.label?.split(" · ").slice(1).join(" · ") || humanize(String(p.model || "Not set").split(/[/:]/).pop()),
+  const makers = makerChoices(is3d ? "3d" : "image", cfgNow);
+  const maker = is3d ? makers.find((m) => m.id === p.model3d) || { id: p.model3d, name: humanize(String(p.model3d || "Settings default").split(/[/:]/).pop()), who: source === "keys" ? humanize(p.engine || "") : serviceLabel, where: source === "keys" ? "key" : "svc", ready: true }
+    : makers.find((m) => m.id === p.model) || { id: p.model, name: model?.label?.split(" · ").slice(1).join(" · ") || humanize(String(p.model || "Not set").split(/[/:]/).pop()),
     who: model?.label?.split(" · ")[0], where: String(p.model).startsWith("svc:") ? "svc" : "key", refs: true, own: ownCut(p.model), price: model?.price ? `$${model.price.toFixed(3)}` : "" };
   const isLocal = String(p.model || "").startsWith("local:");
   const firstWord = String(maker.name || "It").split(" ")[0];
@@ -3812,12 +3840,13 @@ function renderPreview() {
   const cutter = currentMaker("cut", cfgNow);
   const cutBy = maker.where === "svc" ? `${maker.who || "the service"}, after (a few extra credits)`
     : maker.own && !isLocal && cfgNow.cutout_prefer_own !== false ? `${maker.name} itself` : `${cutter?.name || "Plain-background cut"} on this PC`;
-  const makerBlock = is3d ? "" : `<div class="mk-pop"><input type="hidden" id="pvModel" value="${esc(p.model || "")}">
+  const makerBlock = `<div class="mk-pop">${is3d ? "" : `<input type="hidden" id="pvModel" value="${esc(p.model || "")}">`}
       <button type="button" class="mk-btn" data-cmp-maker-open aria-expanded="${!!p.makerOpen}">
         <span class="mk-eyebrow">Made by</span><span class="mk-chev">${p.makerOpen ? "Close ▴" : "Change ▾"}</span>
         <span class="mk-name">${esc(maker.name)}</span>${whereTag(maker)}
-        <span class="mk-btn-caps">${makerCaps("image", maker)}</span></button>
-      ${p.makerOpen ? makerPicker("image", cfgNow, { title: "Who makes this picture", pickAttr: "data-cmp-maker", current: p.model }) : ""}</div>`;
+        ${makerBy(maker)}
+        <span class="mk-btn-caps">${makerCaps(is3d ? "3d" : "image", maker)}</span></button>
+      ${p.makerOpen ? (is3d && !state.flowBook ? `<div class="mk-picker compact"><p class="mk-empty">Loading the 3D models…</p></div>` : makerPicker(is3d ? "3d" : "image", cfgNow, { title: is3d ? "Who makes this 3D model" : "Who makes this picture", pickAttr: "data-cmp-maker", current: is3d ? p.model3d : p.model })) : ""}</div>`;
   const reads = isLocal && p.promptView !== "full" && p.action !== "views";
   const localCost = isLocal ? ` · free on your GPU${maker.speed ? `, ${maker.speed} each` : ""}` : "";
   const refs = p.references.map((r, i) => `
@@ -3868,13 +3897,12 @@ function renderPreview() {
           <section class="cmp-refs${skipRefs ? " skipped" : ""}">${refsBlock}${refWarn}</section>
         </aside>
         <div class="cmp-controls">
-          <div class="cmp-model">${is3d ? `${sourcePicker(p, "3d")}${source === "keys" ? "" : `<label class="model-pick">Model <select id="pvModel3d">${serviceModelOptions("3d", source, p.model3d)}</select></label>`}`
-            : makerBlock}</div>
+          <div class="cmp-model">${makerBlock}${is3d ? presetBar(p) : ""}</div>
           ${alert ? `<div class="credit-warn"><span class="bad-dot">!</span><span><b>${esc(humanize(alert.provider))} ran out of credits ${esc(timeAgo(alert.at).toLowerCase())}.</b> Top up first, or pick another Source above.</span></div>` : ""}
           ${is3d ? "" : `<div class="cmp-row">${imageControls}</div>`}
           ${needsInstruction ? `<div class="sheet-instruction cmp-instruction"><label>${p.action === "prop_sheet" ? "Which props? (optional: leave empty for everything in the picture)" : "What should change?"}<textarea id="pvInstruction" rows="2" placeholder="${p.action === "variant" ? "Frost-themed armour, icy blue trim" : p.action === "prop_sheet" ? "barrel, torch, broken pillar, chest, bones" : "Remove the shield"}"></textarea></label>
             <button class="ghost" data-rebuild>Update prompt</button></div>` : ""}
-          ${is3d ? (source === "keys" ? (p.engine === "tripo" ? tripoOptions(p) : meshOptions(p)) : `<section class="mesh-opts"><p class="hint-line">${esc(serviceLabel)} makes the model from the ticked image${p.references.length > 1 ? "s" : ""}, with its own settings. The GLB lands here like any other output.</p></section>`) : `<section class="cmp-prompt">
+          ${is3d ? (source === "keys" ? (p.engine === "tripo" ? tripoOptions(p) : meshOptions(p)) : p.engine === "tripo-studio" ? tripoStudioOptions(p) : `<section class="mesh-opts"><p class="hint-line">${esc(serviceLabel)} makes the model from the ticked image${p.references.length > 1 ? "s" : ""}, with its own settings. The GLB lands here like any other output.</p></section>`) : `<section class="cmp-prompt">
             ${p.action === "views" ? `<p class="hint-line">One image per view: ${esc(p.settings.views || "")}. <code>{view}</code> is replaced for each image.</p>` : bibleSwitch(p)}
             <div class="mk-prompt-head"><label class="field-label" for="pvPrompt">Prompt <em>${reads ? `what ${esc(firstWord)} actually reads` : "exactly what is sent"}</em></label>
               ${isLocal && p.action !== "views" ? `<span class="mk-seg"><button type="button" class="${reads ? "on" : ""}" data-cmp-view="reads">What ${esc(firstWord)} reads</button><button type="button" class="${reads ? "" : "on"}" data-cmp-view="full">Your full prompt</button></span>` : ""}</div>
@@ -3902,10 +3930,8 @@ function renderPreview() {
     }).catch(() => { const box = $("#pvReads"); if (box) box.textContent = prompt; });
   }
   $("#pvModel")?.addEventListener("change", () => { syncPreviewFields(); renderPreview(); });
-  $("#pvModel3d")?.addEventListener("change", () => { syncPreviewFields(); renderPreview(); });
-  $("#pvSource")?.addEventListener("change", () => { syncPreviewFields(); onSourceChange(is3d ? "3d" : "image"); });
   $("#pvCount")?.addEventListener("change", () => { syncPreviewFields(); renderPreview(); });
-  document.querySelectorAll("#dialog [data-mesh], #dialog [data-fmt], #dialog [data-tripo]").forEach((el) => el.addEventListener("change", () => { syncMesh(); renderPreview(); }));
+  document.querySelectorAll("#dialog [data-mesh], #dialog [data-fmt], #dialog [data-tripo], #dialog [data-tsd]").forEach((el) => el.addEventListener("change", () => { syncMesh(); renderPreview(); }));
 }
 
 // Make 3D settings for Tripo: model, texture, polygons and mesh style. Each field is a Tripo API field of the same name.
@@ -3923,7 +3949,6 @@ function tripoOptions(p) {
   return `<section class="mesh-opts">
     <div class="field-label">Generator</div>
     <div class="mesh-grid">
-      <label>Model ${select("model", Object.entries(c.model || {}))}</label>
       <label>Shape detail ${select("geometry_quality", (c.geometry_quality || []).map((v) => [v, v === "detailed" ? "Detailed · +20 credits" : "Standard"]), pSeries || !modern)}</label>
     </div>
     ${pSeries ? `<p class="hint-line">The P series is tuned for clean low-poly models.</p>` : ""}
@@ -3941,6 +3966,128 @@ function tripoOptions(p) {
     ${toggle("auto_size", "Real-world size", "Scales the model to metres, so a door is door-sized")}
   </section>`;
 }
+
+// Make 3D settings for Tripo through the Studio sign-in. Each field is a field of Tripo's Studio model tools.
+const tsdVersion = (p) => String(p.model3d || "").split("/").pop();
+function tsdCap(v, s) {
+  if (/^Nexus-v1/.test(v)) return 20000;
+  if (/^Nexus-v2/.test(v)) return s.quad ? 25000 : 50000;
+  return s.quad ? 50000 : /^v3\.1/.test(v) && s.geometry_quality === "detailed" ? 2000000 : 1000000;
+}
+
+function tripoStudioOptions(p) {
+  const s = p.settings, c = p.choices || {}, v = tsdVersion(p);
+  const v31 = /^v3\.1/.test(v), nexus1 = /^Nexus-v1/.test(v), nexus2 = /^Nexus-v2/.test(v), cap = tsdCap(v, s);
+  const select = (key, entries, disabled = false) => `<select data-tsd="${key}"${disabled ? " disabled" : ""}>${entries.map(([val, label]) => `<option value="${esc(String(val))}" ${String(val) === String(s[key]) ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
+  const toggle = (key, label, hint, disabled = false) => `<label class="mesh-toggle${disabled ? " off" : ""}"><span class="switch"><input type="checkbox" data-tsd="${key}" ${s[key] && !disabled ? "checked" : ""}${disabled ? " disabled" : ""}><span></span></span><span>${label}<small>${hint}</small></span></label>`;
+  return `<section class="mesh-opts">
+    <div class="field-label">Shape</div>
+    <div class="mesh-grid">
+      <label>Shape detail ${select("geometry_quality", [["standard", "Standard"], ["detailed", "Detailed · more credits"]], !v31)}</label>
+    </div>
+    ${v31 ? "" : `<p class="hint-line">Detailed shapes are a Tripo 3.1 option.</p>`}
+    ${toggle("quad", "Quad mesh", nexus1 ? "Smart Mesh 1 makes triangles only" : "Quads suit sculpting and animation", nexus1)}
+    ${toggle("symmetry", "Symmetric", "Mirrors the left and right halves. Smart Mesh 2 only", !nexus2)}
+    <div class="field-label">Polygons · up to ${fmtCount(cap)}</div>
+    <div class="poly-row">
+      <input type="number" data-tsd="face_limit" min="0" max="${cap}" step="500" value="${s.face_limit || ""}" placeholder="Automatic">
+      <span class="poly-presets">${(c.face_presets || []).filter((n) => n <= cap).map((n) => `<button type="button" class="${n === s.face_limit ? "on" : ""}" data-tsd-faces="${n}">${fmtCount(n)}</button>`).join("")}<button type="button" class="${s.face_limit ? "" : "on"}" data-tsd-faces="0">Auto</button></span>
+    </div>
+    <div class="field-label">Texture</div>
+    ${toggle("texture", "Texture the model", "Off gives a bare grey mesh and costs less")}
+    ${toggle("pbr", "PBR maps", "Metallic, roughness and normal maps", !s.texture)}
+    ${toggle("delight", "Remove baked lighting", "Flat, even colours that your game's lights can shade", !s.texture)}
+    <div class="mesh-grid">
+      <label>Quality ${select("texture_quality", [["standard", "Standard · 2K"], ["detailed", "Detailed · 4K"], ["extreme", "Extreme · 8K"]], !s.texture)}</label>
+      <label>Texture size in the GLB ${select("texture_size", (c.texture_size || [1024, 2048, 4096]).map((n) => [n, `${n} px`]), !s.texture)}</label>
+    </div>
+    <p class="hint-line">Paid in your Tripo credits. 4K and 8K textures need a Tripo plan that has them.</p>
+  </section>`;
+}
+
+function syncTripoStudio() {
+  const s = state.preview.settings;
+  document.querySelectorAll("#dialog [data-tsd]").forEach((el) => {
+    if (el.disabled) return;
+    const key = el.dataset.tsd;
+    s[key] = el.type === "checkbox" ? el.checked : el.type === "number" ? Math.max(0, Math.round(Number(el.value) || 0)) : key === "texture_size" ? Number(el.value) : el.value;
+  });
+  const v = tsdVersion(state.preview);
+  if (/^Nexus-v1/.test(v)) s.quad = false;
+  if (!/^Nexus-v2/.test(v)) s.symmetry = false;
+  if (!/^v3\.1/.test(v)) s.geometry_quality = "standard";
+  if (s.face_limit) s.face_limit = Math.min(Math.max(500, s.face_limit), tsdCap(v, s));
+}
+
+document.addEventListener("click", (event) => {
+  const faces = event.target.closest("#dialog [data-tsd-faces]");
+  if (!faces || state.preview?.engine !== "tripo-studio") return;
+  syncPreviewFields();
+  state.preview.settings.face_limit = Number(faces.dataset.tsdFaces);
+  renderPreview();
+});
+
+// Named 3D presets: a model and its settings, saved once and picked again in any 3D window.
+const presets3d = () => (state.agentCfg?.presets_3d || []).filter((x) => x && x.name);
+const presetMatches = (x, p) => x.model === p.model3d && Object.entries(x.settings || {}).every(([k, v]) => JSON.stringify(p.settings?.[k]) === JSON.stringify(v));
+
+function presetBar(p) {
+  const list = presets3d();
+  const save = p.presetSaving
+    ? `<form class="pre-save" data-preset-form><input id="pvPresetName" maxlength="40" placeholder="Name it, e.g. Low-poly prop" value="${esc(p.presetName || "")}" autocomplete="off"><button type="submit" class="pre-ok">Save</button><button type="button" class="pre-cancel" data-preset-cancel>×</button></form>`
+    : `<button type="button" class="pre-add" data-preset-new>+ Save as preset</button>`;
+  return `<div class="pre-bar"><span class="field-label">Presets</span>
+    ${list.map((x) => `<span class="pre-chip${presetMatches(x, p) ? " on" : ""}"><button type="button" data-preset-use="${esc(x.name)}" title="${esc(humanize(String(x.model || "").split(/[/:]/).pop()))}">${esc(x.name)}</button><button type="button" class="pre-del" data-preset-del="${esc(x.name)}" title="Delete this preset">×</button></span>`).join("")}
+    ${save}</div>`;
+}
+
+async function savePresets(list) {
+  const cfg = await api("/api/config", { method: "PUT", body: { presets_3d: list } });
+  state.agentCfg = { ...(state.agentCfg || {}), presets_3d: cfg.presets_3d || list };
+}
+
+document.addEventListener("submit", async (event) => {
+  if (!event.target.matches("#dialog [data-preset-form]")) return;
+  event.preventDefault();
+  const p = state.preview, name = $("#pvPresetName")?.value.trim();
+  if (!p || !name) return;
+  syncPreviewFields();
+  const preset = { name, model: p.model3d || p.model || "", settings: { ...p.settings } };
+  try {
+    await savePresets([...presets3d().filter((x) => x.name !== name), preset]);
+    p.presetSaving = false; p.presetName = "";
+    toast(`Saved preset "${name}"`);
+    renderPreview();
+  } catch (err) { toast(err.message, true); }
+});
+
+document.addEventListener("click", async (event) => {
+  const b = event.target.closest("#dialog [data-preset-new], #dialog [data-preset-cancel], #dialog [data-preset-use], #dialog [data-preset-del]");
+  const p = state.preview;
+  if (!b || p?.action !== "make_3d") return;
+  syncPreviewFields();
+  if (b.dataset.presetNew !== undefined || b.dataset.presetCancel !== undefined) {
+    p.presetSaving = b.dataset.presetNew !== undefined;
+    renderPreview();
+    if (p.presetSaving) $("#pvPresetName")?.focus();
+    return;
+  }
+  const name = b.dataset.presetUse || b.dataset.presetDel;
+  if (b.dataset.presetDel) {
+    try { await savePresets(presets3d().filter((x) => x.name !== name)); toast(`Deleted preset "${name}"`); renderPreview(); } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const x = presets3d().find((y) => y.name === name);
+  if (!x) return;
+  // Each model opens on its own settings; the preset's values go on top, only for the fields that model has.
+  if (x.model && x.model !== p.model3d) { p.model = p.model3d = x.model; await rebuildPreview(); }
+  const now = state.preview, s = now.settings;
+  for (const [k, v] of Object.entries(x.settings || {})) if (k in s) s[k] = v;
+  renderPreview();
+  syncMesh();  // clamps values the model can't take
+  renderPreview();
+  toast(`Using preset "${name}"`);
+});
 
 function syncTripo() {
   const s = state.preview.settings;
@@ -3963,7 +4110,7 @@ document.addEventListener("click", (event) => {
 });
 
 const MESH_MODEL_LABEL = { "meshy-7.1": "Meshy 7.1 · best detail", "meshy-6": "Meshy 6", "meshy-6-lite": "Meshy 6 Lite · fast", "meshy-t2.5": "Meshy T2.5 · game topology", "meshy-t2": "Meshy T2 · game topology" };
-const fmtCount = (n) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
+const fmtCount = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ?`${+(n / 1000).toFixed(1)}k` : String(n));
 
 // Make 3D settings: generator, polycount, texture, pose and export formats.
 function meshOptions(p) {
@@ -3978,7 +4125,6 @@ function meshOptions(p) {
   return `<section class="mesh-opts">
     <div class="field-label">Generator</div>
     <div class="mesh-grid">
-      <label>Model ${select("ai_model", MESH_MODEL_LABEL)}</label>
       <label>Mesh ${t2 ? `<select disabled><option>Smart topology · game-ready</option></select>` : select("model_type", { standard: "Standard · high detail", "smart-topology": "Smart topology · game-ready" })}</label>
     </div>
     <div class="field-label">Polycount</div>
@@ -4005,6 +4151,7 @@ function syncMesh() {
   const p = state.preview;
   if (p?.action !== "make_3d") return;
   if (p.engine === "tripo") return syncTripo();
+  if (p.engine === "tripo-studio") return syncTripoStudio();
   const s = p.settings;
   document.querySelectorAll("#dialog [data-mesh]").forEach((el) => {
     if (el.disabled) return;
@@ -4053,7 +4200,6 @@ function syncPreviewFields() {
   if ($("#pvInstruction")) p.instruction = $("#pvInstruction").value;
   // An empty select means its models are still loading: keep the model the sheet opened with.
   if ($("#pvModel")?.value) p.model = $("#pvModel").value;
-  if ($("#pvModel3d")?.value) p.model3d = $("#pvModel3d").value;
   if ($("#pvAspect")) p.settings.aspect_ratio = $("#pvAspect").value;
   if ($("#pvTransparent")) p.settings.transparent_background = $("#pvTransparent").checked;
   syncMesh();
@@ -4067,7 +4213,7 @@ async function rebuildPreview() {
   const extras = p.references.filter((r) => r.role === "extra");
   try {
     const req = await api("/api/studio/preview", { method: "POST", body: { path: p.asset, action: p.action, source, instruction: p.instruction, model: p.model } });
-    state.preview = applyBible({ ...req, model3d: p.model3d, instruction: p.instruction, count: p.count, use_bible: p.use_bible, showBible: p.showBible, references: [...req.references.map((r) => ({ ...r, on: true })), ...extras] });
+    state.preview = applyBible({ ...req, model3d: p.action === "make_3d" ? req.model || "" : p.model3d, instruction: p.instruction, count: p.count, use_bible: p.use_bible, showBible: p.showBible, references: [...req.references.map((r) => ({ ...r, on: true })), ...extras] });
     renderPreview();
   } catch (err) { toast(err.message, true); }
 }
@@ -4077,7 +4223,7 @@ async function runPreview() {
   if (!prepareGameRun()) return;
   const p = state.preview;
   if ((p.action === "variant" || p.action === "edit") && !String(p.instruction || "").trim()) { toast("Describe what should change, then press Update prompt.", true); return; }
-  const request = { action: p.action, asset: p.asset, prompt: p.prompt, count: p.count, settings: p.settings, action_ids: p.action_ids, names: p.names, model: p.action === "make_3d" ? (p.model3d || "") : p.model, use_bible: p.use_bible !== false, references: p.references.filter((r) => r.on).map(({ path, source, role }) => ({ path, source, role })) };
+  const request = { action: p.action, asset: p.asset, prompt: p.prompt, count: p.count, settings: p.settings, action_ids: p.action_ids, names: p.names, model: p.action === "make_3d" ? (p.model3d || p.model || "") : p.model, use_bible: p.use_bible !== false, references: p.references.filter((r) => r.on).map(({ path, source, role }) => ({ path, source, role })) };
   if (p.audio) {
     Object.assign(request, { audio: true, kind: p.kind });
     if (p.kind === "voice") {

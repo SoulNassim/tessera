@@ -37,7 +37,8 @@ class ServiceAdapter(ProviderAdapter):
                 out = await asyncio.to_thread(service_gen.generate_audio, service, AUDIO[capability], prompt, output_dir, filename_stem, params)
             else:
                 out = await asyncio.to_thread(service_gen.generate, model, kind, prompt, list(reference_files or []), output_dir, filename_stem,
-                                              str(params.get("aspect_ratio") or ""), bool(params.get("transparent")))
+                                              str(params.get("aspect_ratio") or ""), bool(params.get("transparent")),
+                                              params.get("options") if isinstance(params.get("options"), dict) else None)
         except (service_gen.ServiceGenError, services.ServiceError) as exc:
             raise ProviderError(str(exc), provider=self.provider_id, status_code=400, how_to_fix="Check the service under Settings → Generators.") from exc
         except Exception as exc:  # network or download failure

@@ -24,8 +24,34 @@ def _price(usd: Any) -> str:
     return f"about ${f'{float(usd):.3f}'.rstrip('0').ljust(4, '0')}" if usd else ""
 
 
+# Who made a model, when that isn't the service it runs on (Meshy and ElevenLabs resell other labs' models).
+LABS = (("gpt-image", "OpenAI"), ("gpt image", "OpenAI"), ("nano-banana", "Google"), ("nano banana", "Google"),
+        ("gemini", "Google"), ("seedream", "ByteDance"), ("bytedance", "ByteDance"), ("flux", "Black Forest Labs"),
+        ("ideogram", "Ideogram"), ("kling", "Kuaishou"), ("krea", "Krea"), ("recraft", "Recraft"), ("runway", "Runway"),
+        ("wan-", "Alibaba"), ("wan ", "Alibaba"), ("stable", "Stability AI"), ("sdxl", "Stability AI"))
+
+
+def made_by(mid: str, name: str, who: str) -> str:
+    """The lab behind a model, "" when it's the service itself (a Meshy model on Meshy) or unknown."""
+    text = f"{mid} {name}".lower()
+    lab = next((lab for key, lab in LABS if key in text), "")
+    return "" if lab.lower() == who.lower() else lab
+
+
+# Tripo has two logins: the API key (what Tessera's steps use) and the Studio sign-in (Tess's chat tools).
+TRIPO_KEY_NOTE = "Tripo's sign-in makes 3D, not pictures. Tripo's picture models need a Tripo API key."
+
+
+def _tripo_need() -> str:
+    """Why a Tripo model isn't ready when the user did sign in to Tripo Studio, else ""."""
+    return TRIPO_KEY_NOTE if "tripo" in services.connected() else ""
+
+
 def _option(mid: str, who: str, name: str, ready: bool, **more: Any) -> dict[str, Any]:
-    return {"id": mid, "who": who, "name": name, "ready": ready, "price": "", "note": "", "kinds": [], **more}
+    signed_in = mid.startswith(service_gen.PREFIX)
+    via = "On this PC" if mid.startswith("local:") else "Signed in" if signed_in else "Your account" if who else ""
+    return {"id": mid, "who": who, "name": name, "ready": ready, "price": "", "note": "", "kinds": [],
+            "by": made_by(mid, name, who), "via": via, **more}
 
 
 def _split(label: str) -> tuple[str, str]:
@@ -39,7 +65,8 @@ def _service(kind: str, cfg: Any, models: list[dict[str, Any]] | None) -> list[d
     out = []
     for m in service_gen.cached_catalog(kind) if models is None else models:
         who, name = _split(m["label"])
-        out.append(_option(m["id"], who, name, True, price=f"{who} credits"))
+        name = name.removeprefix("Bytedance ")  # the lab shows on its own line
+        out.append(_option(m["id"], who, name, True, price=f"{who} credits", note=str(m.get("note") or "")))
     return out
 
 
@@ -49,7 +76,8 @@ def options(kind: str, cfg: Any, from_services: list[dict[str, Any]] | None = No
         out = []
         for m in asset_studio.list_image_models():
             who, name = _split(str(m.get("label") or m["id"]))
-            out.append(_option(m["id"], who, name, bool(m["available"]), price="Free" if m.get("local") else _price(m.get("price")),
+            need = _tripo_need() if who == "Tripo" and not m["available"] else ""
+            out.append(_option(m["id"], who, name, bool(m["available"]), need=need, price="Free" if m.get("local") else _price(m.get("price")),
                                note="Can't see other pictures" if m.get("local") else ""))
         return out + _service("image", cfg, from_services)
     meshy, has_tripo = bool(cfg.get_key("meshy")), bool(cfg.get_key("tripo"))
@@ -58,12 +86,12 @@ def options(kind: str, cfg: Any, from_services: list[dict[str, Any]] | None = No
                for mid in asset_studio.MESH_CHOICES["ai_model"]]
         for mid, label in tripo.MODELS.items():
             name, _, note = label.partition(" · ")
-            out.append(_option(f"tripo:{mid}", "Tripo", name, has_tripo, note=note[:1].upper() + note[1:],
+            out.append(_option(f"tripo:{mid}", "Tripo", name, has_tripo, note=note[:1].upper() + note[1:], need="" if has_tripo else _tripo_need(),
                                price=_price(tripo.estimate_credits("image", {}) * tripo.USD_PER_CREDIT)))
         return out + _service("3d", cfg, from_services)
     if kind == "rig":
         return [_option("meshy", "Meshy", "Meshy", meshy, note="Two legs", price=_price(game_tools.RIG_CREDITS / 100)),
-                _option("tripo", "Tripo", "Tripo", has_tripo, note="Two or four legs", price=_price(tripo.CREDITS["rig"] * tripo.USD_PER_CREDIT))]
+                _option("tripo", "Tripo", "Tripo", has_tripo or "tripo" in services.connected(), note="Two or four legs", price=_price(tripo.CREDITS["rig"] * tripo.USD_PER_CREDIT))]
     out = []
     for m in asset_studio.list_audio_models():
         if cfg.demo_mode and "service" in m:
@@ -120,6 +148,8 @@ def missing(node: dict[str, Any], cfg: Any) -> dict[str, Any] | None:
     hit = next((o for o in options(makes(node["type"]), cfg) if o["id"] == model), None)
     if hit is None:
         return {"text": f"{section_view.model_label(model)} isn't available any more. Choose another AI model.", "fix": "field", "field": "model"}
+    if not hit["ready"] and hit.get("need"):
+        return {"text": f"{hit['need']} Add it in Settings → Accounts, or choose another AI model.", "fix": "settings"}
     return None if hit["ready"] else {"text": f"Connect {hit['who']}, or choose another AI model.", "fix": "settings"}
 
 

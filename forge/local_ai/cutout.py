@@ -50,7 +50,7 @@ def remove_plain_background(img: Image.Image) -> tuple[Image.Image, bool]:
 def has_own_cutout(model_id: str) -> bool:
     """Image makers that return a transparent picture themselves (Meshy's remover, GPT Image, a signed-in service)."""
     model = str(model_id or "")
-    return model.startswith(("meshy:", "svc:", "elevenlabs:gpt-image"))
+    return model.startswith(("meshy:", "svc:", "elevenlabs:gpt-image", "tripo:chat_image_2.5"))
 
 
 def cutter_name(cfg=None) -> str:  # noqa: ANN001

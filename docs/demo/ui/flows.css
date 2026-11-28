@@ -305,6 +305,15 @@
 .fl-makers .now { background: var(--brand-soft); }
 .fl-makers .shut { opacity: .72; }
 .fl-makers .shut > em { color: var(--brand-hi); }
+/* Model menu: one block per service you pay through, its models under it. */
+.fl-makers .fl-group { flex: none; display: flex; flex-direction: column; margin: 6px 0 2px; border: 1px solid var(--line); border-radius: 12px; }
+.fl-makers .fl-via { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #15131c; border-bottom: 1px solid var(--line); border-radius: 11px 11px 0 0; position: sticky; top: 0; z-index: 1; }
+.fl-makers .fl-via b { display: block; font-size: 13px; font-weight: 650; }
+.fl-makers .fl-via small { display: block; color: var(--faint); font-size: 11px; }
+.fl-makers .fl-via .fl-logo { flex: none; width: 26px; height: 26px; border-radius: 8px; }
+.fl-makers button.in { flex: none; padding-left: 14px; border-radius: 0; }
+.fl-makers .fl-group > button.in:last-child { border-radius: 0 0 11px 11px; }
+.fl-makers button.in small { color: var(--muted); }
 .fl-none { padding: 14px 10px; margin: 0; color: var(--faint); }
 .fl-list { padding: 6px; overflow-y: auto; }
 .fl-list.tall { max-height: 420px; }
