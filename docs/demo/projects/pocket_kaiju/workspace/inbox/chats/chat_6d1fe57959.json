@@ -1,9 +1,9 @@
 {
-  "id": "chat_97cf653d0d",
+  "id": "chat_6d1fe57959",
   "title": "Set up Pocket Kaiju",
   "group": "General",
-  "created_at": 1795897417.517954,
-  "updated_at": 1795897417.5179586,
+  "created_at": 1796560862.1075861,
+  "updated_at": 1796560862.1075902,
   "model": "",
   "effort": "medium",
   "handoff_from": null,
@@ -13,7 +13,7 @@
       "role": "user",
       "text": "Pocket Kaiju: a bite-sized 3D arcade brawler. You play Mochi, a pocket-sized pastel kaiju, defending a neon miniature Tokyo from clumsy tin-toy robots. Set the project up.",
       "actions": [],
-      "at": 1795893817.5178266
+      "at": 1796557262.107553
     },
     {
       "role": "agent",
@@ -36,13 +36,13 @@
           "summary": "Created 06-sound/combat/mochi-roar.md"
         }
       ],
-      "at": 1795893877.5178266
+      "at": 1796557322.107553
     },
     {
       "role": "user",
       "text": "Make the three tin robots and Mochi's roar.",
       "actions": [],
-      "at": 1795893937.5178266
+      "at": 1796557382.107553
     },
     {
       "role": "agent",
@@ -65,7 +65,7 @@
           "summary": "Generated 06-sound/combat/mochi-roar.md"
         }
       ],
-      "at": 1795893997.5178266
+      "at": 1796557442.107553
     }
   ]
 }

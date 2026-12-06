@@ -7109,14 +7109,26 @@ document.addEventListener("click", (event) => {
 function requestsCard(req) {
   if (!req?.open?.length) return "";
   const done = req.done || [];
-  return `<section class="requests-card"><h2>${icon("sparkle")} Requests from the game · ${req.open.length}</h2>
-    <p>The game's coding agent wrote these to <code>tessera/REQUESTS.md</code>. Nothing is made until you say so.</p>
-    <ul>${req.open.map((t) => `<li>${esc(t)}</li>`).join("")}${done.slice(0, 5).map((t) => `<li class="done">${esc(t)}</li>`).join("")}</ul>
-    <div class="actions-row"><button class="ghost" data-requests-chat>${icon("sparkle")} Go through them in chat</button></div></section>`;
+  void done;
+  return `<button type="button" class="requests-card" data-requests-open>${icon("sparkle")}<span class="rq-text"><b>Requests from the game</b><small>The game's coding agent asked for these. Nothing is made until you say so.</small></span><span class="rq-count">${req.open.length}</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-requests-open]")) return;
+  const req = state.overview?.requests;
+  if (!req?.open?.length) return;
+  const done = req.done || [];
+  openDialog(`<form method="dialog" class="requests-dlg">
+    <h2>${icon("sparkle")} Requests from the game · ${req.open.length}</h2>
+    <p class="faint">Written to <code>tessera/REQUESTS.md</code> by the game's coding agent. Nothing is made until you say so.</p>
+    <ul class="requests-list">${req.open.map((t) => `<li>${esc(t)}</li>`).join("")}${done.slice(0, 5).map((t) => `<li class="done">${esc(t)}</li>`).join("")}</ul>
+    <div class="actions-row"><button value="cancel" class="ghost">Close</button><button type="button" class="primary" data-requests-chat>${icon("sparkle")} Go through them in chat</button></div>
+  </form>`);
+});
+
+document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-requests-chat]") || !state.overview?.requests?.open?.length) return;
+  closeDialog();
   setChatHidden(false);
   showPanel("chat");
   const input = $("#input");
@@ -7193,8 +7205,9 @@ function jobsPopHtml() {
       const name = humanize(String(j.asset || "").split("/").pop() || "");
       const label = jobLabel(j) || j.action || "Job";
       const status = j.status === "queued" ? "waiting" : j.status === "running" ? `running${sinceTag(j)}` : j.status === "failed" ? "failed" : "done";
+      const statusHtml = j.status === "running" ? status : esc(status);  // sinceTag is our own markup
       return `<li><span class="state ${esc(j.status)}"></span>
-        <span class="what"><button type="button" data-open="${esc(j.asset)}" title="Open ${esc(name)}">${esc(name || label)}</button><small>${esc(label)} · ${esc(status)}</small>${j.status === "failed" && j.error ? `<span class="err">${esc(j.error)}</span>` : ""}</span>
+        <span class="what"><button type="button" data-open="${esc(j.asset)}" title="Open ${esc(name)}">${esc(name || label)}</button><small>${esc(label)} · ${statusHtml}</small>${j.status === "failed" && j.error ? `<span class="err">${esc(j.error)}</span>` : ""}</span>
         ${j.status === "queued" ? `<button type="button" class="seg" data-job-cancel="${esc(j.id)}">Cancel</button>` : "<span></span>"}</li>`;
     }).join("")}</ul>`;
 }

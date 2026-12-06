@@ -8,6 +8,7 @@ and routes all UI and Agent actions through `ForgeActionLayer`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import base64
 import hashlib
 import json
@@ -288,7 +289,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Forge Asset Maker API",
-    version="1.1.2",
+    version="1.1.3",
     description="Playful, lightweight, agent-drivable asset maker for game prototyping",
     lifespan=lifespan,
 )
@@ -2992,9 +2993,10 @@ def queue_studio_job(project: str, request: dict[str, Any]) -> dict[str, Any]:
 
 async def _run_queued(project: str, job: dict[str, Any], request: dict[str, Any]) -> None:
     await ws_manager.broadcast({"type": "studio_job", "project": project, "job": dict(job)})
-    # 3D jobs wait on the provider rather than on this machine, so more of them run side by side.
-    slot_key, slots = (f"{project}:3d", 4) if job.get("action") == "make_3d" else (project, 2)
-    async with _batch_slots.setdefault(slot_key, asyncio.Semaphore(slots)):
+    # Cloud providers get no limit here; only local models, which share this machine's GPU, wait their turn.
+    local = str(request.get("model") or "").startswith("local:")
+    gate = _batch_slots.setdefault(f"{project}:local", asyncio.Semaphore(2)) if local else contextlib.nullcontext()
+    async with gate:
         if job["status"] == "cancelled":
             return
         job.update(status="running", started_at=time.time())

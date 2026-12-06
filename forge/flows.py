@@ -17,6 +17,7 @@ Two rules shape everything here:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import io
 import json
@@ -40,7 +41,6 @@ PICTURES = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_NODES = 80
 MAX_LINES = 60
 CACHE_PER_NODE = 120  # results kept per step, so going back to an earlier choice is free
-PAID_AT_ONCE = {"image": 2, "3d": 4, "rig": 2, "animate": 2, "sound": 2}
 
 Value = dict[str, Any]
 RunRequest = Callable[[dict[str, Any]], Awaitable[list[str]]]
@@ -742,7 +742,8 @@ class Run:
 
         if any(r is None for r in results):
             await publish("running")
-            gate = self.gates.setdefault(spec.get("paid") or "local", asyncio.Semaphore(PAID_AT_ONCE.get(spec.get("paid") or "", 2)))
+            # Cloud providers set no limit of their own here; only steps that run on this machine share a small gate.
+            gate = self.gates.setdefault("local", asyncio.Semaphore(2)) if not spec.get("paid") else contextlib.nullcontext()
             await asyncio.gather(*(one(i) for i, r in enumerate(results) if r is None))
             self.state["nodes"].setdefault(nid, {})["notes"] = list(dict.fromkeys(notes))
         if errors:

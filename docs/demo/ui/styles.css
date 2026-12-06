@@ -1943,12 +1943,16 @@ a.ghost.btn { display: inline-flex; align-items: center; text-decoration: none; 
 .point-add input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 
 /* Requests the game's coding agent wrote to tessera/REQUESTS.md */
-.requests-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 14px 16px; margin: 16px 0; }
-.requests-card h2 { margin: 0 0 4px; font-size: 15px; }
-.requests-card p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
-.requests-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.requests-card .done { color: var(--faint); text-decoration: line-through; }
-.requests-card .actions-row { margin-top: 12px; }
+.requests-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: inherit; font: inherit; padding: 10px 14px; margin: 16px 0; cursor: pointer; transition: border-color .15s, background .15s; }
+.requests-card:hover { border-color: var(--muted); }
+.requests-card .rq-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.requests-card .rq-text b { font-size: 14px; }
+.requests-card .rq-text small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.requests-card .rq-count { min-width: 26px; padding: 2px 9px; border-radius: 999px; background: var(--line); font-size: 12px; font-weight: 600; text-align: center; }
+.requests-dlg h2 { margin: 0 0 4px; font-size: 16px; }
+.requests-list { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-height: 55vh; overflow-y: auto; }
+.requests-list .done { color: var(--faint); text-decoration: line-through; }
+.requests-dlg .actions-row { margin-top: 16px; }
 
 .pt-pick { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; background: none; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pt-pick:hover { background: var(--panel-2); }
