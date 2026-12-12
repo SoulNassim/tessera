@@ -2,6 +2,8 @@
 //
 // A parent asset (a character's splash art) lists its sub-assets (top-down sprite, icon, 2D rig) as a strip of cards;
 // a sub-asset links back to its parent and starts new images from the parent's picked image unless switched off.
+// A sub-asset lives in the parent's own folder, or in a section of its own (chibis/aria.md, `parent:` in its
+// header): then it is an ordinary asset of that section, styled by its pillars, and only linked to the parent.
 // A folder can list slots every new asset in it gets. A `rig2d` sub-asset cuts its parts sheet into parts and shows
 // them assembled: drag a part to place it on its parent, click a part's picture to set the joint it turns around.
 
@@ -23,7 +25,25 @@ export function initSubassets(context) {
 
 export function parentCrumb(a) {
   if (!a.parent) return "";
-  return `<button type="button" class="sub-crumb" data-open="${ctx.esc(a.parent.path)}" title="Back to ${ctx.esc(a.parent.title)}">${ctx.icon("chev-left")}${ctx.esc(a.parent.title)}</button>`;
+  if (a.parent.missing) return `<span class="sub-crumb missing" title="This page names ${ctx.esc(a.parent.path)} as its original, but it isn't there any more">${ctx.icon("chev-left")}Original missing</span>`;
+  return `<button type="button" class="sub-crumb" data-open="${ctx.esc(a.parent.path)}" title="${a.parent.linked ? `The original. This version lives in its own section and is linked to it` : `Back to ${ctx.esc(a.parent.title)}`}">${ctx.icon("chev-left")}${ctx.esc(a.parent.title)}${a.parent.linked ? `<small>Original</small>` : ""}</button>`;
+}
+
+// Folders a sub-asset can be kept in: the sections and their subsections.
+function folderChoices() {
+  const out = [];
+  const walk = (nodes, depth) => (nodes || []).forEach((n) => { out.push({ path: n.path, label: `${depth ? "— " : ""}${n.title || n.path}` }); if (depth < 1) walk(n.children, depth + 1); });
+  walk(ctx.state.overview?.sections, 0);
+  return out;
+}
+
+function whereSelect(name, value, ownLabel) {
+  const choices = folderChoices();
+  const known = !value || choices.some((c) => c.path === value);
+  return `<select name="${name}" title="In the asset's own folder, or in a section of its own (linked to the asset)">
+    <option value="">${ctx.esc(ownLabel)}</option>
+    ${known ? "" : `<option value="${ctx.esc(value)}" selected>${ctx.esc(value)}</option>`}
+    ${choices.map((c) => `<option value="${ctx.esc(c.path)}" ${c.path === value ? "selected" : ""}>${ctx.esc(c.label)}</option>`).join("")}</select>`;
 }
 
 export function useParentToggle(a) {
@@ -42,8 +62,8 @@ export function subassetBlock(a) {
   const have = new Set(kids.map((k) => k.path.split("/").pop().replace(/\.md$/, "")));
   const missing = (a.slots || []).filter((s) => !have.has(slug(s.name)));
   const folder = a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : "";
-  const card = (k) => `<button type="button" class="sub-card${k.winner ? "" : " empty"}" data-open="${ctx.esc(k.path)}" title="${ctx.esc(k.path)}">
-      <span class="sub-img">${k.winner && /\.(png|jpe?g|webp|gif)$/i.test(k.winner) ? `<img src="${ctx.esc(ctx.thumbUrl(k.winner, 240))}" alt="" loading="lazy">` : ctx.kindArt(k.kind)}</span>
+  const card = (k) => `<button type="button" class="sub-card${k.winner ? "" : " empty"}${k.linked ? " linked" : ""}" data-open="${ctx.esc(k.path)}" title="${ctx.esc(k.path)}${k.linked ? " (kept in its own section)" : ""}">
+      ${k.linked ? `<span class="sub-where">${ctx.icon("layers")}${ctx.esc(k.section.split("/").pop())}</span>` : ""}<span class="sub-img">${k.winner && /\.(png|jpe?g|webp|gif)$/i.test(k.winner) ? `<img src="${ctx.esc(ctx.thumbUrl(k.winner, 240))}" alt="" loading="lazy">` : ctx.kindArt(k.kind)}</span>
       <span class="sub-text"><strong>${ctx.esc(k.title)}</strong><small>${ctx.esc(ctx.kindLabel(k.kind))}${k.winner ? "" : " · not made yet"}</small></span></button>`;
   return `<div class="sub-head"><h2 class="block-title" id="out-subassets">Sub-assets</h2>
       <span class="grow"></span>
@@ -63,6 +83,7 @@ async function addDialog(parent) {
       <label>Name<input name="name" maxlength="60" placeholder="Top-down sprite" autofocus></label>
       <div class="dlg-field"><span>Kind</span>${ctx.kindTags(kinds, "")}</div>
       <label>What it looks like <small>(optional: <code>{parent}</code> is the parent's name)</small><textarea name="prompt" rows="3" placeholder="{parent} as a small top-down 2D sprite, seen from above"></textarea></label>
+      <label>Where it lives <small>(a section of its own gets that section's pillars, e.g. a Chibis section with the chibi look)</small>${whereSelect("section", "", "Inside this asset")}</label>
       <p class="form-why" id="saWhy" hidden></p>
       <div class="row"><button type="button" class="ghost" data-close>Cancel</button><button class="primary">Create</button></div>
     </form>`);
@@ -87,11 +108,13 @@ async function slotDialog(folder) {
       <input name="name" maxlength="60" placeholder="Top-down sprite" value="${ctx.esc(s.name || "")}">
       <select name="kind">${usable.map((k) => `<option value="${k}" ${k === (s.kind || "character") ? "selected" : ""}>${ctx.esc(ctx.kindLabel(k))}</option>`).join("")}</select>
       <input name="prompt" placeholder="{parent} as …  (optional)" value="${ctx.esc(s.prompt || "")}">
+      ${whereSelect("section", s.section || "", "In the asset")}
       <button type="button" class="link-btn" data-slot-remove title="Remove">✕</button></div>`;
   ctx.openDialog(`
     <form class="dlg slot-dlg" id="slotForm">
       <h2>Folder slots</h2>
       <p>Every new asset in <code>${ctx.esc(folder || "the project root")}</code> and the folders below it gets these sub-assets as empty pages. Nothing is generated until you ask. For a gacha roster: a top-down sprite, an icon and a 2D rig (kind <b>2D rig</b>).</p>
+      <p class="hint-line">Keep a slot in a section of its own (a <b>Chibis</b> section, say) and every version lands there, styled by that section's pillars and linked to its original, which it is still drawn from.</p>
       <div id="slotRows">${(slots.length ? slots : [{}]).map(row).join("")}</div>
       <button type="button" class="ghost mini" data-slot-row>+ Add a slot</button>
       <p class="form-why" id="slotWhy" hidden></p>
@@ -105,7 +128,7 @@ async function slotDialog(folder) {
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const rows = [...form.querySelectorAll(".slot-row")].map((r) => ({ name: r.querySelector("[name=name]").value.trim(), kind: r.querySelector("[name=kind]").value, prompt: r.querySelector("[name=prompt]").value.trim() })).filter((s) => s.name);
+    const rows = [...form.querySelectorAll(".slot-row")].map((r) => ({ name: r.querySelector("[name=name]").value.trim(), kind: r.querySelector("[name=kind]").value, prompt: r.querySelector("[name=prompt]").value.trim(), section: r.querySelector("[name=section]").value })).filter((s) => s.name);
     try {
       await ctx.api("/api/overview/folder/slots", { method: "PUT", body: { path: folder, slots: rows } });
       ctx.closeDialog();

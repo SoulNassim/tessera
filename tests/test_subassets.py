@@ -85,6 +85,59 @@ def test_a_sub_asset_drawn_from_its_parent_offers_the_folder_pillars_switched_of
     assert [r["role"] for r in request["references"]] == ["pillar"] and request["off_references"] == []
 
 
+def test_a_slot_kept_in_its_own_section_makes_linked_versions_styled_by_that_section(tmp_path):
+    from forge import asset_ops
+
+    rel = hero(tmp_path)
+    (tmp_path / "heroes/pillars").mkdir()
+    Image.new("RGB", (32, 32), "blue").save(tmp_path / "heroes/pillars/splash.png")
+    subassets.set_folder_slots(tmp_path, "heroes", [{"name": "Chibi", "kind": "character", "prompt": "{parent} as a chibi", "section": "chibis"}])
+    assert subassets.folder_slots(tmp_path, tmp_path / "heroes")[0]["section"] == "chibis"
+    assert subassets.fill_slots(tmp_path, rel) == ["chibis/aria.md"]
+    assert subassets.fill_slots(tmp_path, rel) == []  # it knows Aria has her chibi already
+    assert (tmp_path / "chibis/README.md").is_file()
+    (tmp_path / "chibis/pillars").mkdir()
+    Image.new("RGB", (32, 32), "pink").save(tmp_path / "chibis/pillars/chibi-look.png")
+
+    chibi = asset_studio.describe_asset(tmp_path, "chibis/aria.md")
+    assert chibi["prompt"] == "Aria as a chibi" and chibi["parent"]["path"] == rel and chibi["parent"]["linked"]
+    request = asset_studio.build_request(tmp_path, "chibis/aria.md", "candidates")
+    assert [(r["role"], r["path"]) for r in request["references"]] == [("parent", "heroes/aria/candidates/a.png"), ("pillar", "chibis/pillars/chibi-look.png")]
+    assert request["off_references"] == []
+    # The original lists it and counts it on its tile; the chibi's tile says whose it is.
+    kids = asset_studio.describe_asset(tmp_path, rel)["subassets"]
+    assert [(k["path"], k["title"], k["linked"], k["section"]) for k in kids] == [("chibis/aria.md", "Chibi", True, "chibis")]
+    assert next(f for f in describe_folder(tmp_path, "heroes")["files"] if f["path"] == rel)["subassets"] == 1
+    assert next(f for f in describe_folder(tmp_path, "chibis")["files"] if f["path"] == "chibis/aria.md")["variant_of"] == "Aria"
+    with pytest.raises(ValueError, match="can't have sub-assets"):
+        subassets.create(tmp_path, "chibis/aria.md", "Icon", "ui")
+
+    # Moving the original, or its whole section, keeps the link.
+    moved = asset_ops.move_asset(tmp_path, rel, name="aria-prime")
+    assert asset_studio.describe_asset(tmp_path, "chibis/aria.md")["parent"]["path"] == moved == "heroes/aria-prime.md"
+    from forge import section_view
+    (tmp_path / "cast").mkdir()
+    section_view.promote_folder(tmp_path, "heroes", "cast")
+    assert asset_studio.describe_asset(tmp_path, "chibis/aria.md")["parent"]["path"] == "cast/heroes/aria-prime.md"
+    # A gone original shows as missing, and the chibi still generates (without the parent's picture).
+    asset_ops.trash_assets(tmp_path, ["cast/heroes/aria-prime.md"])
+    gone = asset_studio.describe_asset(tmp_path, "chibis/aria.md")["parent"]
+    assert gone["missing"] and gone["path"] == "cast/heroes/aria-prime.md"
+    assert [r["role"] for r in asset_studio.build_request(tmp_path, "chibis/aria.md", "candidates")["references"]] == ["pillar"]
+
+
+def test_a_sub_asset_moved_out_of_its_parents_folder_keeps_its_parent(tmp_path):
+    from forge import asset_ops
+
+    rel = hero(tmp_path)
+    sub = subassets.create(tmp_path, rel, "Icon", "ui")
+    (tmp_path / "icons").mkdir()
+    moved = asset_ops.move_asset(tmp_path, sub, folder="icons")
+    page = asset_studio.describe_asset(tmp_path, moved)
+    assert page["parent"]["path"] == rel and page["parent"]["linked"]
+    assert [k["path"] for k in asset_studio.describe_asset(tmp_path, rel)["subassets"]] == [moved]
+
+
 def test_a_new_asset_page_written_by_the_ui_gets_its_folder_slots(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -156,3 +209,27 @@ def test_a_rig_from_the_page_is_checked(tmp_path):
     assert sum(1 for p in rig["parts"] if not p["parent"]) == 1
     with pytest.raises(ValueError, match="no parts"):
         rig2d.clean_rig({"parts": []})
+
+
+def test_tess_moving_pages_keeps_sub_asset_links(tmp_path):
+    from forge.agent import workspace_agent as wa
+
+    class Ws:
+        ws_dir = tmp_path
+
+        def sync_game_md_to_bible(self) -> None: ...
+
+    class Actions:
+        def get_workspace(self, project):  # noqa: ANN001
+            return Ws()
+
+    bot = wa.WorkspaceAgent(Actions(), model_call=None)  # type: ignore[arg-type]
+    rel = hero(tmp_path)
+    chibi = subassets.create(tmp_path, rel, "Chibi", "character", section="chibis")
+    icon = subassets.create(tmp_path, rel, "Icon", "ui")
+    bot.run_tool("p", {"tool": "move", "from": "heroes", "to": "cast"})
+    assert asset_studio.describe_asset(tmp_path, chibi)["parent"]["path"] == "cast/aria.md"
+    bot.run_tool("p", {"tool": "move", "from": icon.replace("heroes", "cast"), "to": "icons/aria.md"})
+    assert asset_studio.describe_asset(tmp_path, "icons/aria.md")["parent"]["path"] == "cast/aria.md"
+    assert {k["path"] for k in asset_studio.describe_asset(tmp_path, "cast/aria.md")["subassets"]} == {chibi, "icons/aria.md"}
+    assert "parent: heroes/aria.md" in wa.glob_prompt("p")

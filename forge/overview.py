@@ -237,7 +237,9 @@ def _read_asset_meta(path: Path) -> dict[str, Any] | None:
     except OSError:
         changed = 0.0
     rigged = bool(model and model.parent.name in ("rig", "animations"))
-    return {"kind": kind, "thumb": thumb, "audio": audio, "model": model, "picked": bool(winner), "rigged": rigged, "changed": changed}
+    linked = str(meta.get("parent") or "").strip().lower().endswith(".md")  # a sub-asset kept in a section of its own
+    return {"kind": kind, "thumb": thumb, "audio": audio, "model": model, "picked": bool(winner), "rigged": rigged, "changed": changed,
+            "linked": linked}
 
 
 def _folder_summary(ws_dir: Path, directory: Path, limit: int = 400) -> dict[str, Any]:
@@ -317,7 +319,10 @@ def describe_folder(ws_dir: Path, rel: str = "") -> dict[str, Any]:
                     entry["model"] = to_rel(asset["model"]) if asset["model"] else ""
                     entry["picked"] = asset["picked"]
                     entry["rigged"] = asset["rigged"]
-                    entry["subassets"] = sum(1 for page in (child.parent / child.stem).glob("*.md") if _asset_meta(page)) if child.with_suffix("").is_dir() else 0
+                    from forge import subassets
+
+                    entry["subassets"] = subassets.count_children(child, ws_dir)
+                    entry["variant_of"] = (subassets.parent_of(ws_dir, to_rel(child)) or {}).get("title", "") if asset.get("linked") else ""
                     entry["changed"] = round(asset["changed"])
             files.append(entry)
     page_meta = read_markdown_meta(page) if page else {"title": humanize(directory.name), "excerpt": ""}

@@ -58,12 +58,12 @@ def board_entry(ws_dir: Path, rel: str) -> dict[str, Any]:
         "height_m": height,
         "prompt": asset["prompt"],
         "parent": _parent_rel(ws_dir, asset["path"]),
-        "subassets": count_children(resolve_rel(ws_dir, asset["path"])),
+        "subassets": count_children(resolve_rel(ws_dir, asset["path"]), ws_dir),
     }
 
 
 def _parent_rel(ws_dir: Path, rel: str) -> str:
-    page = parent_path(resolve_rel(ws_dir, rel))
+    page = parent_path(resolve_rel(ws_dir, rel), ws_dir)
     return page.resolve().relative_to(ws_dir.resolve()).as_posix() if page else ""
 
 

@@ -38,14 +38,24 @@ def move_asset(ws_dir: Path, rel: str, folder: str | None = None, name: str | No
     new_outputs = new_page.with_suffix("")
     if new_page.exists() or new_outputs.exists():
         raise ValueError(f"'{_rel(ws_dir, new_page)}' already exists.")
+    from forge import subassets
+
     old_prefix, new_prefix = f"{_rel(ws_dir, outputs)}/", f"{_rel(ws_dir, new_outputs)}/"
+    old_rel = _rel(ws_dir, page)
+    folder_parent = subassets.parent_path(page)  # a sub-asset in its parent's folder, before it leaves it
     text = page.read_text(encoding="utf-8", errors="ignore")
     page.rename(new_page)
     if outputs.is_dir():
         outputs.rename(new_outputs)
     if old_prefix in text:
         new_page.write_text(text.replace(old_prefix, new_prefix), encoding="utf-8")
-    return _rel(ws_dir, new_page)
+    new_rel = _rel(ws_dir, new_page)
+    # Links follow the move: sub-assets that name this page, and the ones in its folder that name a page in there.
+    subassets.relink(ws_dir, old_rel, new_rel)
+    subassets.relink(ws_dir, old_prefix.rstrip("/"), new_prefix.rstrip("/"))
+    if folder_parent is not None and new_page.parent.resolve() != folder_parent.with_suffix("").resolve():
+        subassets.keep_link(ws_dir, new_page, _rel(ws_dir, folder_parent))
+    return new_rel
 
 
 def trash_assets(ws_dir: Path, rels: list[str]) -> list[dict[str, str]]:

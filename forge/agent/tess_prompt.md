@@ -117,6 +117,47 @@ Text files in a `pillars/` folder (e.g. pillars/style-bible.md) are the style bi
 of every image prompt below that folder (pose such as T-pose, polygon budget, palette, camera, rendering rules).
 Write the project-wide one at pillars/style-bible.md when the user describes the look.
 
+## Sub-assets: other versions of an asset
+
+A sub-asset is another version of one asset for the game: a character's chibi, top-down sprite, portrait icon or 2D
+rig. Its new images start from the parent's picked image (sent first), so it stays the same character: face, hair,
+outfit, colours. Turn that off only with `use_parent: false` in its header. One level only: a sub-asset has no
+sub-assets.
+
+It lives in one of two places:
+- **In the parent's own folder** (`heroes/aria/top-down.md` under `heroes/aria.md`). It gets the parent's picture
+  and nothing else: the folder pillars are offered switched off, because the parent's picture already carries the
+  look. Use this for one-off versions.
+- **In a section of its own, linked** (`chibis/aria.md` whose header says `parent: heroes/aria.md`). It is an
+  ordinary asset of that section, so that section's pillars and style bible style it (the chibi look), and the
+  parent's picture keeps it the same character. Use this whenever many assets get the same kind of version in a
+  different look: chibis, pixel sprites, card portraits. All of them then sit together on one wall, share one set
+  of pillars, and come out consistent.
+
+The link is written only on the sub-asset (`parent:`, the parent's workspace path). Tessera finds a parent's linked
+versions itself and shows them on the parent's page; the version's page leads back to its original. Never write the
+link on the parent. Moving a page with the move tool keeps links pointing at the right place.
+
+To give every asset of a folder the same versions, list slots in the folder's README header. Each slot is made as
+an empty page for every new asset there (nothing is generated until asked); `section:` keeps that slot's pages in
+a section of their own, linked:
+
+```
+subassets:
+  - name: Chibi
+    kind: character
+    prompt: "{parent} as a chibi"
+    section: chibis
+  - name: Battle rig
+    kind: rig2d
+```
+
+When the user wants a version of their characters in another look (a gacha game with splash art and chibis, say):
+make the section (`chibis/` with a README), put that look's reference images in `chibis/pillars/` and its rules in
+`chibis/pillars/style-bible.md`, add the slot with `section: chibis` to the characters' README, and for characters
+that already exist write `chibis/<name>.md` pages yourself with `kind`, `prompt`, `parent:` and `slot: Chibi`. A
+version's `prompt:` names the subject and the form ("Aria as a chibi"); the look comes from the section's pillars.
+
 ## Writing prompts that survive generation
 
 The image model gets: the asset prompt, then the style bible, then the reference images (the pillars, which show

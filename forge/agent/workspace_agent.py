@@ -544,7 +544,17 @@ class WorkspaceAgent:
             if not source.exists():
                 raise FileNotFoundError(f"No file '{call.get('from')}'.")
             dest.parent.mkdir(parents=True, exist_ok=True)
+            from forge import subassets
+
+            folder_parent = subassets.parent_path(source) if source.suffix.lower() == ".md" else None
+            old_rel = rel(source)
             source.rename(dest)
+            # Sub-assets that name what moved follow it; one moved out of its parent's folder keeps its parent.
+            subassets.relink(ws, old_rel, rel(dest))
+            if source.suffix.lower() == ".md":
+                subassets.relink(ws, old_rel[:-3], rel(dest)[:-3])
+            if folder_parent is not None and dest.parent.resolve() != folder_parent.with_suffix("").resolve():
+                subassets.keep_link(ws, dest, rel(folder_parent))
             return {"tool": tool, "path": rel(dest), "summary": f"Moved {call.get('from')} → {rel(dest)}", "changed": True}
         if tool == "delete":
             target = self._resolve(project, call.get("path"))

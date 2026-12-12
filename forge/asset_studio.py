@@ -774,9 +774,10 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
     if action == "candidates" and strength != "off":
         # Pillars only steer new images; a variant or edit works from its source image alone.
         pillars = [{**pillar, "role": "pillar"} for pillar in (asset["pillars"][-2:] if strength == "light" else asset["pillars"])]  # the closest folder's come last
-        # A sub-asset drawn from its parent's picture takes its style from that picture: the folder pillars are
-        # offered switched off, so the run sends only the parent unless the user ticks them.
-        if from_parent:
+        # A sub-asset in its parent's own folder takes its style from the parent's picture: the folder pillars are
+        # offered switched off, so the run sends only the parent unless the user ticks them. One linked from a
+        # section of its own (chibis/aria.md) gets that section's pillars as usual: they are the look it is made in.
+        if from_parent and not (parent or {}).get("linked"):
             off_references = pillars
         else:
             references += pillars

@@ -2594,6 +2594,8 @@ const displayTitle = (title) => (/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(String(title
 function tileMeta(f) {
   const cost = Number(f.cost_usd) || 0;
   const made = [f.made_with || "", cost ? `$${cost < 0.1 ? cost.toFixed(3).replace(/0$/, "") : cost.toFixed(2)}` : ""].filter(Boolean).join(" · ");
+  if (f.variant_of && f.picked === false) return `Of ${f.variant_of} · not made yet`;
+  if (f.variant_of) return `Of ${f.variant_of}${made ? ` · ${made}` : ""}`;
   if (made) return made;
   if (f.picked === false) return f.thumb || f.audio ? "No winner picked yet" : "Not made yet";
   return KIND_LABEL[f.asset_kind] || humanize(f.asset_kind || "");
@@ -3542,7 +3544,7 @@ function nextStep(a, o, jobs) {
 // included); "Copy images" takes the pillar images that go with it. Two buttons, because a paste picks one kind.
 // A sub-asset drawn from its parent's picked image: its folder pillars are offered in the composer, switched off.
 function fromParent(a) {
-  return Boolean(a.parent?.winner && /\.(png|jpe?g|webp)$/i.test(a.parent.winner) && !["false", "no", "off", "0"].includes(String(a.meta.use_parent).toLowerCase()));
+  return Boolean(!a.parent?.linked && a.parent?.winner && /\.(png|jpe?g|webp)$/i.test(a.parent.winner) && !["false", "no", "off", "0"].includes(String(a.meta.use_parent).toLowerCase()));
 }
 
 function copyPair(a, compact = false) {
@@ -6173,7 +6175,7 @@ document.addEventListener("click", (event) => {
 });
 // Drag and drop and paste (files, folders, zips, pictures from a web page): forge/ui/drops.js.
 initSubassets({
-  api, toast, esc, icon, $, fileUrl, thumbUrl, kindTags, studioOptions, openDialog, closeDialog, go,
+  state, api, toast, esc, icon, $, fileUrl, thumbUrl, kindTags, studioOptions, openDialog, closeDialog, go,
   kindArt: (k) => kindArt(k), kindLabel: (k) => KIND_LABEL[k] || humanize(k), renderView: () => renderView(),
 });
 initDrops({

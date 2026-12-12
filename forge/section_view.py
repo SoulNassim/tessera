@@ -169,4 +169,7 @@ def promote_folder(ws_dir: Path, rel: str, parent: str = "") -> str:
                     record.write_text(text.replace(old_prefix, new_prefix), encoding="utf-8")
     except (OSError, ValueError):
         pass  # the records are a nicety; the art itself has moved
+    from forge import subassets
+
+    subassets.relink(ws_dir, old_prefix.rstrip("/"), new_prefix.rstrip("/"))  # sub-assets elsewhere that name a page in here
     return target.relative_to(root).as_posix()

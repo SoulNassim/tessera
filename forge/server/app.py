@@ -289,7 +289,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Forge Asset Maker API",
-    version="1.2.2",
+    version="1.3.0",
     description="Playful, lightweight, agent-drivable asset maker for game prototyping",
     lifespan=lifespan,
 )
@@ -3379,11 +3379,12 @@ async def api_studio_split(payload: dict[str, Any], project: str = "default") ->
 
 @app.post("/api/studio/subassets")
 async def api_studio_subasset_create(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
-    """A new sub-asset under `parent`: {parent, name, kind, prompt}."""
+    """A new sub-asset of `parent`: {parent, name, kind, prompt, section}. With `section` it is made in that section
+    and linked to the parent; without, in the parent's own folder."""
     from forge import subassets
 
     rel = _overview_call(subassets.create, _ws_dir(project), str(payload.get("parent") or ""), str(payload.get("name") or ""),
-                         str(payload.get("kind") or ""), str(payload.get("prompt") or ""))
+                         str(payload.get("kind") or ""), str(payload.get("prompt") or ""), section=str(payload.get("section") or ""))
     await workspace_changed(project)
     return {"path": rel}
 

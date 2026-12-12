@@ -26,7 +26,12 @@
 .sub-plus { font: 300 34px/1 var(--sans); color: var(--brand-hi); }
 
 .slot-dlg #slotRows { display: grid; gap: 8px; margin: 10px 0; }
-.slot-row { display: grid; grid-template-columns: 1fr 130px 1.6fr auto; gap: 6px; align-items: center; }
+.slot-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 140px auto; grid-template-areas: "name kind where x" "prompt prompt prompt prompt"; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.slot-row > [name=name] { grid-area: name; min-width: 0; }
+.slot-row > [name=kind] { grid-area: kind; }
+.slot-row > [name=section] { grid-area: where; min-width: 0; }
+.slot-row > [name=prompt] { grid-area: prompt; min-width: 0; }
+.slot-row > [data-slot-remove] { grid-area: x; }
 
 .rig2d-panel { border-color: var(--brand-line); background: linear-gradient(180deg, var(--brand-soft), transparent 70%), var(--panel); }
 .rig2d-panel .btn-link.mini { padding: 4px 10px; font-size: 12px; }
@@ -42,3 +47,10 @@
 .rig-thumb img { max-width: 100%; max-height: 100%; }
 .rig-thumb i { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 1.5px #09090b; pointer-events: none; }
 @media (max-width: 760px) { .rig-edit { grid-template-columns: 1fr; } }
+
+/* A sub-asset kept in a section of its own: linked to its original, styled by that section's pillars. */
+.sub-crumb small { margin-left: 6px; padding: 0 5px; border-radius: 5px; background: var(--brand-soft, rgba(157, 92, 255, .14)); color: var(--brand); font: 600 10px var(--sans); text-transform: uppercase; letter-spacing: .04em; }
+.sub-crumb.missing { cursor: default; border-style: dashed; color: var(--warn, #e0a44a); }
+.sub-card { position: relative; }
+.sub-card .sub-where { position: absolute; top: 6px; left: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; background: rgba(10, 10, 14, .78); color: var(--text); font: 500 10px var(--sans); backdrop-filter: blur(6px); }
+.sub-card .sub-where svg { width: 11px; height: 11px; }
