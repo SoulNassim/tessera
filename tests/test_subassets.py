@@ -69,6 +69,22 @@ def test_new_images_of_a_sub_asset_start_from_the_parent_unless_switched_off(tmp
     assert asset_studio.build_request(tmp_path / "b", plain, "candidates")["references"] == []
 
 
+def test_a_sub_asset_drawn_from_its_parent_offers_the_folder_pillars_switched_off(tmp_path):
+    rel = hero(tmp_path)
+    (tmp_path / "heroes/pillars").mkdir()
+    Image.new("RGB", (32, 32), "blue").save(tmp_path / "heroes/pillars/look.png")
+    sub = subassets.create(tmp_path, rel, "Top-down sprite", "character")
+    request = asset_studio.build_request(tmp_path, sub, "candidates")
+    assert [r["role"] for r in request["references"]] == ["parent"]
+    assert [r["path"] for r in request["off_references"]] == ["heroes/pillars/look.png"]
+    assert request["pillar_rule"].startswith("Apart from the first attached image") and request["pillar_rule"] not in request["prompt"]
+    # The parent itself still gets its folder pillars, and so does a sub-asset that doesn't start from it.
+    assert [r["role"] for r in asset_studio.build_request(tmp_path, rel, "candidates")["references"]] == ["pillar"]
+    asset_studio.update_asset(tmp_path, sub, {"use_parent": False})
+    request = asset_studio.build_request(tmp_path, sub, "candidates")
+    assert [r["role"] for r in request["references"]] == ["pillar"] and request["off_references"] == []
+
+
 def test_a_new_asset_page_written_by_the_ui_gets_its_folder_slots(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 

@@ -1731,6 +1731,7 @@ def test_style_bible_text_pillars_lead_the_prompt_and_images_become_pillars(tmp_
     (ws_dir / "units" / "wolf" / "candidates").mkdir(parents=True)
     (ws_dir / "units" / "wolf" / "candidates" / "wolf-1.png").write_bytes(swatch.getvalue())
     assert [t["label"] for t in asset_studio.pillar_targets(ws_dir, "units/wolf.md")] == ["Project bible", "units"]
+    assert [t["path"] for t in asset_studio.pillar_targets_common(ws_dir, ["units/wolf.md", "units/wolf.md"])] == ["", "units"]
     saved = asset_studio.make_pillar(ws_dir, "units/wolf/candidates/wolf-1.png", "")
     assert saved == "pillars/wolf-1.png"
     assert [p["path"] for p in asset_studio.collect_pillars(ws_dir, ws_dir / "units" / "wolf.md")] == ["pillars/wolf-1.png"]

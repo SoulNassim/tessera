@@ -33,6 +33,7 @@
     <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
     <div class="head-actions">
       <button id="paletteBtn" class="palette-btn" type="button" title="Search assets, pages and actions (⌘K)" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search</span><kbd>⌘K</kbd></button>
+      <button class="icon-btn ghosted refresh-btn" type="button" data-refresh title="Refresh: read the project and its files again" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
       <button id="galleryBtn" class="icon-btn ghosted" type="button" title="Gallery mode: art only (G)" aria-label="Gallery mode"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5"/></svg></button>
       <span class="tb-sep" aria-hidden="true"></span>
       <button class="icon-btn ghosted region-btn" type="button" data-toggle-region="tree" title="Project tree ([)" aria-label="Project tree"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
@@ -100,6 +101,7 @@
       <div class="pv-head">
         <h1>Projects</h1>
         <div class="pv-tools">
+          <button class="icon-btn refresh-btn" type="button" data-refresh title="Refresh the list of projects" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
           <button class="ghost" type="button" data-st-move title="Choose the folder that holds your projects">Choose folder</button>
           <input id="projectSearch" type="search" placeholder="Search…" aria-label="Search projects">
           <select id="projectSort" aria-label="Sort"><option value="updated">Last modified</option><option value="name">Name</option></select>

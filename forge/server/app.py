@@ -289,7 +289,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Forge Asset Maker API",
-    version="1.2.1",
+    version="1.2.2",
     description="Playful, lightweight, agent-drivable asset maker for game prototyping",
     lifespan=lifespan,
 )
@@ -3105,8 +3105,17 @@ async def api_studio_audio_upload(project: str = "default", path: str = "", file
 
 
 @app.get("/api/studio/pillar-targets")
-def api_studio_pillar_targets(path: str, project: str = "default") -> dict[str, Any]:
-    return {"targets": _overview_call(asset_studio.pillar_targets, _ws_dir(project), path)}
+def api_studio_pillar_targets(path: list[str] = Query(...), project: str = "default") -> dict[str, Any]:
+    """Folders these assets can all style (one `path` per asset)."""
+    return {"targets": _overview_call(asset_studio.pillar_targets_common, _ws_dir(project), path)}
+
+
+@app.post("/api/studio/make-pillars")
+async def api_studio_make_pillars(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    assets = [str(a) for a in payload.get("assets") or []]
+    result = _overview_call(asset_studio.make_pillars, _ws_dir(project), assets, str(payload.get("folder") or ""))
+    await workspace_changed(project)
+    return result
 
 
 @app.post("/api/studio/make-pillar")

@@ -255,6 +255,28 @@ def pillar_targets(ws_dir: Path, rel: str) -> list[dict[str, str]]:
     return [{"path": "" if f == root else _ws_rel(ws_dir, f), "label": _label(ws_dir, f)} for f in _chain(ws_dir, resolve_rel(ws_dir, rel))]
 
 
+def pillar_targets_common(ws_dir: Path, rels: list[str]) -> list[dict[str, str]]:
+    """Folders every one of these assets can style: the project bible down to the folders they all share."""
+    lists = [pillar_targets(ws_dir, rel) for rel in rels] or [[]]
+    keep = set.intersection(*[{t["path"] for t in targets} for targets in lists])
+    return [t for t in lists[0] if t["path"] in keep]
+
+
+def make_pillars(ws_dir: Path, asset_rels: list[str], folder_rel: str) -> dict[str, Any]:
+    """Each asset's winner image becomes a pillar of the folder; assets with no picked image are skipped."""
+    saved, skipped = [], 0
+    for rel in asset_rels:
+        try:
+            _, meta, _ = read_asset(ws_dir, rel)
+            winner = str(meta.get("winner") or "")
+            if not winner or resolve_rel(ws_dir, winner).suffix.lower() not in REF_IMAGE_SUFFIXES:
+                raise FileNotFoundError(rel)
+            saved.append(make_pillar(ws_dir, winner, folder_rel))
+        except (OSError, ValueError):
+            skipped += 1
+    return {"saved": saved, "skipped": skipped}
+
+
 def make_pillar(ws_dir: Path, image_rel: str, folder_rel: str) -> str:
     """Copy an image into `<folder>/pillars/` so it is sent with every generation below that folder."""
     image = resolve_rel(ws_dir, image_rel)
@@ -747,16 +769,23 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
 
         parts.append({"source": "2D rig parts sheet", "text": rig2d.PARTS_SHEET_RULE, "role": "rule"})
     strength = pillar_strength(asset["meta"])
+    from_parent = any(ref["role"] == "parent" for ref in references)
+    off_references: list[dict[str, str]] = []
     if action == "candidates" and strength != "off":
         # Pillars only steer new images; a variant or edit works from its source image alone.
-        pillars = asset["pillars"][-2:] if strength == "light" else asset["pillars"]  # the closest folder's come last
-        references += [{**pillar, "role": "pillar"} for pillar in pillars]
+        pillars = [{**pillar, "role": "pillar"} for pillar in (asset["pillars"][-2:] if strength == "light" else asset["pillars"])]  # the closest folder's come last
+        # A sub-asset drawn from its parent's picture takes its style from that picture: the folder pillars are
+        # offered switched off, so the run sends only the parent unless the user ticks them.
+        if from_parent:
+            off_references = pillars
+        else:
+            references += pillars
     rule = {"candidates": {"light": PILLAR_RULE_LIGHT, "strong": PILLAR_RULE_STRONG}.get(strength, PILLAR_RULE), "variant": VARIANT_RULE, "edit": EDIT_RULE}[action]
+    if from_parent and action == "candidates":
+        rule = "Apart from the first attached image (the subject itself): " + rule[0].lower() + rule[1:]
     if asset["kind"] == "material" and action in ("candidates", "variant"):
         parts.append({"source": "Material", "text": MATERIAL_RULE, "role": "rule"})
     if action != "candidates" or any(ref["role"] == "pillar" for ref in references):
-        if parent and any(ref["role"] == "parent" for ref in references) and action == "candidates":
-            rule = "Apart from the first attached image (the subject itself): " + rule[0].lower() + rule[1:]
         parts.append({"source": "Reference rule", "text": rule, "role": "rule"})
     aspect = asset_aspect(asset, cfg) if action == "candidates" else cfg.image_aspect_ratio
     prompt = compose_prompt([part["text"] for part in parts], cfg, aspect)
@@ -768,6 +797,9 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
         "bible": asset["text_pillars"],
         "use_bible": True,
         "references": references[:MAX_REFERENCES],
+        # Pillars shown in the composer but not sent unless switched on, with the rule that goes with them.
+        "off_references": off_references[:MAX_REFERENCES],
+        "pillar_rule": rule if off_references else "",
         "model": model or default_image_model(cfg),
         "settings": {"aspect_ratio": aspect, "transparent_background": cutout_background(asset, cfg)},
         "pillar_strength": strength,

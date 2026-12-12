@@ -475,6 +475,7 @@ dialog:has(.sheet) { width: min(1080px, calc(100vw - 32px)); max-height: calc(10
 .mini.pillar-btn { color: var(--brand); border-color: rgba(157, 92, 255, .35); background: rgba(157, 92, 255, .08); }
 .mini.pillar-btn:hover { color: #fff; border-color: var(--brand); }
 .pillar-pick-head { display: flex; gap: 14px; align-items: center; }
+.pillar-count { width: 84px; height: 84px; flex: none; display: grid; place-items: center; font: 700 30px var(--display, inherit); border-radius: 12px; border: 2px solid var(--brand); background: rgba(157, 92, 255, .14); }
 .pillar-pick-head img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; border: 2px solid var(--brand); box-shadow: 0 8px 26px rgba(157, 92, 255, .3); }
 .target-list { display: flex; flex-direction: column; gap: 6px; }
 .dlg label.target { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--text); }
@@ -2401,3 +2402,11 @@ form.sheet .sheet-body:not(.two-col) { display: flex; flex-direction: column; ga
 .pre-save .pre-ok { height: 28px; padding: 0 12px; font-size: 12px; }
 .pre-save .pre-cancel { height: 28px; width: 28px; padding: 0; border: 0; background: none; color: var(--muted); }
 @keyframes pre-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+
+/* Refresh: the arrow turns once while the project is read again. */
+.refresh-btn.spinning svg { animation: refresh-spin .7s cubic-bezier(.4, 0, .2, 1); }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+
+.pv-tools .refresh-btn { width: 38px; height: auto; align-self: stretch; border-radius: 10px; }
+.paste-hint { margin: 10px 2px 0; font-size: 12px; color: var(--muted); }
+.paste-hint kbd { font: 600 11px var(--mono, ui-monospace, monospace); padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-2); }

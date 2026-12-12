@@ -330,6 +330,23 @@ async function openProjects() {
 
 function closeProjects() { hideScene($("#projectsView")); }
 
+// Read everything again from disk: the project list, and the projects page or the page you're on.
+async function refreshAll(btn) {
+  btn?.classList.add("spinning");
+  try {
+    await loadProjects(state.project);
+    if (!$("#projectsView").hidden) await openProjects();
+    else if (state.project) await loadOverview();
+    toast("Refreshed");
+  } catch (err) { toast(err.message, true); }
+  finally { btn?.classList.remove("spinning"); }
+}
+
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-refresh]");
+  if (btn) refreshAll(btn);
+});
+
 // ---------- full-screen scenes ----------
 // Projects, settings, setup, new project and import each cover the app. Going from one to the next
 // cross-fades: the old scene stays up under the new one until it has faded in, so the app never shows
@@ -2509,6 +2526,7 @@ function selectBar(folderPath) {
     <button type="button" class="link-btn" data-select-clear ${off}>Clear</button>
     <span class="grow"></span>
     <button type="button" class="ghost" data-select-gen ${off} title="Candidates for every selected asset">${icon("sparkle")} Generate images</button>
+    <button type="button" class="ghost" data-select-pillar ${off} title="Their picked images become style pillars of a folder">${icon("layers")} Make pillar</button>
     <button type="button" class="ghost" data-select-tripo ${off} title="Their picked images, named and in folders of 30, for Tripo Studio's batch upload">${icon("download")} Export for Tripo</button>
     <button type="button" class="primary" data-select-run ${off}>${icon("cube")} Make 3D</button>
     <button type="button" class="icon-btn" data-select-toggle="${esc(folderPath)}" title="Done (Esc)" aria-label="Done selecting">✕</button></div>`;
@@ -2541,7 +2559,7 @@ function syncSelection() {
   if (!bar || !state.select) return;
   document.querySelectorAll("[data-select-tile]").forEach((t) => t.classList.toggle("selected", state.select.paths.has(t.dataset.selectTile)));
   bar.querySelector("strong").textContent = selectionLabel();
-  bar.querySelectorAll("[data-select-run],[data-select-gen],[data-select-tripo],[data-select-clear]").forEach((b) => { b.disabled = !state.select.paths.size; });
+  bar.querySelectorAll("[data-select-run],[data-select-gen],[data-select-pillar],[data-select-tripo],[data-select-clear]").forEach((b) => { b.disabled = !state.select.paths.size; });
 }
 
 async function makeSelected3D() {
@@ -2589,7 +2607,7 @@ function assetTiles(assets, folderPath, opts = {}) {
   const gridKey = opts.grid ?? folderPath;
   return `${bar ? gridBar(assets, folderPath) : ""}<div class="asset-grid"${folderPath !== undefined && !pick ? ` data-grid="${esc(gridKey)}"` : ""}>${assets.map((f) => `
     <button class="asset-tile${pick && state.select.paths.has(f.path) ? " selected" : ""}${f.picked === false ? " nowin" : ""}" ${pick ? `data-select-tile="${esc(f.path)}"` : `data-open="${esc(f.path)}"`} data-tile="${esc(f.path)}"${pick ? "" : ' draggable="true"'} data-name="${esc(displayTitle(f.title))}" data-kind="${esc(f.asset_kind || "")}" data-flags="${tileFlags(f)}" data-changed="${Number(f.changed) || 0}"${f.thumb ? ` data-thumb="${esc(f.thumb)}"` : ""}${f.audio ? ` data-hover-audio="${esc(f.audio)}"` : ""}${f.model ? ` data-hover-model="${esc(f.model)}"` : ""}>
-      <span class="asset-img">${f.thumb ? `<img src="${esc(thumbUrl(f.thumb, 320))}" alt="" loading="lazy" decoding="async">` : f.audio ? `<span class="asset-sound"><span class="wave" aria-hidden="true">${"<i></i>".repeat(14)}</span><small>Hover to listen</small></span>` : kindArt(f.asset_kind)}<span class="kind-tag">${esc(f.asset_kind)}</span>${f.subassets ? `<span class="tile-subs" title="${f.subassets} sub-asset${f.subassets === 1 ? "" : "s"}">+${f.subassets}</span>` : ""}${f.model ? `<span class="tile-3d">${icon("cube")}3D</span>` : ""}${f.thumb ? `<span class="tile-pillar" role="button" tabindex="0" data-make-pillar="${esc(f.thumb)}" title="Make this image a pillar: a style reference for a whole folder">${icon("layers")}</span>` : ""}${pick || f.audio ? "" : `<span class="tile-copy"><span role="button" tabindex="0" data-copy-prompt="${esc(f.path)}" title="Copy the full prompt as sent, with the style bible">${icon("copy")}</span><span role="button" tabindex="0" data-copy-images="${esc(f.path)}" title="Copy the pillar images sent with every generation">${icon("images")}</span></span>`}</span>
+      <span class="asset-img">${f.thumb ? `<img src="${esc(thumbUrl(f.thumb, 320))}" alt="" loading="lazy" decoding="async">` : f.audio ? `<span class="asset-sound"><span class="wave" aria-hidden="true">${"<i></i>".repeat(14)}</span><small>Hover to listen</small></span>` : kindArt(f.asset_kind)}<span class="kind-tag">${esc(f.asset_kind)}</span>${f.subassets ? `<span class="tile-subs" title="${f.subassets} sub-asset${f.subassets === 1 ? "" : "s"}">+${f.subassets}</span>` : ""}${f.model ? `<span class="tile-3d">${icon("cube")}3D</span>` : ""}${f.thumb ? `<span class="tile-pillar" role="button" tabindex="0" data-make-pillar="${esc(f.thumb)}" data-pillar-asset="${esc(f.path)}" title="Make this image a pillar: a style reference for a whole folder">${icon("layers")}</span>` : ""}${pick || f.audio ? "" : `<span class="tile-copy"><span role="button" tabindex="0" data-copy-prompt="${esc(f.path)}" title="Copy the full prompt as sent, with the style bible">${icon("copy")}</span><span role="button" tabindex="0" data-copy-images="${esc(f.path)}" title="Copy the pillar images sent with every generation">${icon("images")}</span></span>`}</span>
       <strong>${f.picked === false ? `<i class="nowin-dot" title="No winner picked yet"></i>` : ""}${esc(displayTitle(f.title))}</strong>
       <small class="tile-meta">${esc(tileMeta(f))}</small>
     </button>`).join("")}
@@ -2806,9 +2824,30 @@ function fillDurations(root) {
 async function pillarsSheet(path) {
   let folder;
   try { folder = await api(`/api/overview/folder?path=${encodeURIComponent(path)}`); } catch (err) { return toast(err.message, true); }
-  openDialog(`<div class="dlg sheet compact pillars-sheet">${pillarStrip(folder.pillars || [], folder.path, `Pillars · ${folder.title}`, folder.text_pillars || [])}
+  openDialog(`<div class="dlg sheet compact pillars-sheet" data-sheet-path="${esc(path)}">${pillarStrip(folder.pillars || [], folder.path, `Pillars · ${folder.title}`, folder.text_pillars || [])}
+    <p class="hint-line paste-hint"><kbd>Ctrl</kbd> + <kbd>V</kbd> pastes a copied picture in as a pillar</p>
     <div class="row"><button type="button" class="ghost" data-close>Done</button></div></div>`);
 }
+
+// After adding to an open pillars sheet, draw it again so the new pillar shows, and the page behind it too.
+function pillarSheetDone() {
+  const sheet = document.querySelector("#dialog[open] .pillars-sheet");
+  if (!sheet) return undefined;
+  return async () => { await loadOverview(); await pillarsSheet(sheet.dataset.sheetPath); };
+}
+
+// Ctrl+V in an open pillars sheet: the copied picture(s) become pillars of that folder.
+document.addEventListener("paste", (event) => {
+  const sheet = document.querySelector("#dialog[open] .pillars-sheet");
+  if (!sheet || event.target.closest?.("input, textarea, [contenteditable]")) return;
+  const target = sheet.querySelector("[data-upload]")?.dataset.upload;
+  const files = [...(event.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (!target) return;
+  event.preventDefault();
+  if (!files.length) { toast("Copy a picture first, then paste it here.", true); return; }
+  const named = files.map((f, i) => (/^image\.\w+$/i.test(f.name) || !f.name ? new File([f], `pasted-${Date.now()}${i ? `-${i}` : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }) : f));
+  uploadFiles(target, named, pillarSheetDone());
+});
 
 async function promoteFolder(path) {
   const name = humanize(path.split("/").pop());
@@ -2901,12 +2940,15 @@ async function addStyleText(target) {
   go({ type: "doc", path, editing: true });
 }
 
-async function makePillarDialog(image) {
+// One image (from a tile or an asset page) or the picked images of several assets (`assets` with no `image`).
+// The folder list comes from the asset's own folder, not the page you're on, so a section's own assets can style that section.
+async function makePillarDialog(image, assets = [state.view.path]) {
   let targets;
-  try { targets = (await api(`/api/studio/pillar-targets?path=${encodeURIComponent(state.view.path)}`)).targets; } catch (err) { toast(err.message, true); return; }
+  try { targets = (await api(`/api/studio/pillar-targets?${assets.map((a) => `path=${encodeURIComponent(a)}`).join("&")}`)).targets; } catch (err) { toast(err.message, true); return; }
+  const many = !image;
   openDialog(`
     <form class="dlg pillar-pick" id="pillarForm">
-      <div class="pillar-pick-head"><img src="${esc(fileUrl(image))}" alt=""><div><h2>Make it a pillar</h2>
+      <div class="pillar-pick-head">${many ? `<div class="pillar-count">${assets.length}</div>` : `<img src="${esc(fileUrl(image))}" alt="">`}<div><h2>${many ? `Make ${assets.length} pillars` : "Make it a pillar"}</h2>
         <p>Pick the folder this image should style. It is sent with every generation in that folder and everything below it.</p></div></div>
       <div class="target-list">${targets.map((t, i) => `<label class="target"><input type="radio" name="folder" value="${esc(t.path)}" ${i === targets.length - 1 ? "checked" : ""}>
         <span><strong>${esc(t.path ? humanize(t.path.split("/").pop()) : "Project bible")}</strong><small>${esc(t.path ? t.path : "Every image in the whole project")}</small></span></label>`).join("")}</div>
@@ -2916,9 +2958,16 @@ async function makePillarDialog(image) {
     event.preventDefault();
     const folder = new FormData(event.target).get("folder") || "";
     try {
-      await api("/api/studio/make-pillar", { method: "POST", body: { image, folder } });
-      closeDialog();
-      toast(`Pillar added to ${folder ? humanize(folder.split("/").pop()) : "the project bible"}`);
+      const where = folder ? humanize(folder.split("/").pop()) : "the project bible";
+      if (many) {
+        const res = await api("/api/studio/make-pillars", { method: "POST", body: { assets, folder } });
+        closeDialog();
+        toast(`${plural(res.saved.length, "pillar")} added to ${where}${res.skipped ? `. ${res.skipped} skipped: no picked image` : ""}`, !res.saved.length);
+      } else {
+        await api("/api/studio/make-pillar", { method: "POST", body: { image, folder } });
+        closeDialog();
+        toast(`Pillar added to ${where}`);
+      }
       renderView();
     } catch (err) { toast(err.message, true); }
   });
@@ -3491,9 +3540,14 @@ function nextStep(a, o, jobs) {
 
 // "Copy prompt" takes the full prompt a new image is sent with (style rules, style bible and reference rule
 // included); "Copy images" takes the pillar images that go with it. Two buttons, because a paste picks one kind.
+// A sub-asset drawn from its parent's picked image: its folder pillars are offered in the composer, switched off.
+function fromParent(a) {
+  return Boolean(a.parent?.winner && /\.(png|jpe?g|webp)$/i.test(a.parent.winner) && !["false", "no", "off", "0"].includes(String(a.meta.use_parent).toLowerCase()));
+}
+
 function copyPair(a, compact = false) {
   const strength = a.meta.pillars || "normal";
-  const n = strength === "off" ? 0 : strength === "light" ? Math.min(2, a.pillars.length) : a.pillars.length;
+  const n = strength === "off" || fromParent(a) ? 0 : strength === "light" ? Math.min(2, a.pillars.length) : a.pillars.length;
   return `<span class="copy-pair${compact ? " compact" : ""}">
     <button type="button" class="mini" data-copy-prompt="${esc(a.path)}" title="Copy the full prompt as sent, with the style bible">${icon("copy")}${compact ? "Copy" : "Copy prompt"}</button>
     <button type="button" class="mini" data-copy-images="${esc(a.path)}"${n ? "" : " disabled"} title="${n ? `Copy the ${n} pillar image${n === 1 ? "" : "s"} sent with every generation` : "No pillar images apply to this asset"}">${icon("images")}${compact ? "" : "Copy images "}<b>${n}</b></button>
@@ -3552,7 +3606,7 @@ document.addEventListener("click", (event) => {
 // What the style block says while it is folded.
 function styleSummary(a) {
   const strength = { off: "pillars off", light: "light", normal: "normal", strong: "strong" }[a.meta.pillars || "normal"] || "normal";
-  const refs = a.pillars.length ? `${a.pillars.length} reference image${a.pillars.length === 1 ? "" : "s"}` : "no reference images";
+  const refs = fromParent(a) ? `styled by ${a.parent.title}` : a.pillars.length ? `${a.pillars.length} reference image${a.pillars.length === 1 ? "" : "s"}` : "no reference images";
   return `${refs}${(a.text_pillars || []).length ? " · style bible" : ""} · ${strength}`;
 }
 
@@ -3609,7 +3663,7 @@ function renderAssetPage(a) {
         ${rig2dPanel(a)}
         ${a.kind === "rig2d" ? "" : gameTools(a)}
         <details class="applied"${state.styleOpen ? " open" : ""}><summary><span>Style</span><small>${esc(styleSummary(a))}</small></summary><div class="applied-in">
-          <div class="field-label pillar-head">Pillars sent with every generation
+          <div class="field-label pillar-head">${fromParent(a) ? "Pillars, off unless you tick them in Generate" : "Pillars sent with every generation"}
             <select class="pillar-strength" data-pillar-strength title="How strongly the pillars steer this asset">${[["off", "Off"], ["light", "Light · palette only"], ["normal", "Normal"], ["strong", "Strong · match closely"]].map(([v, l]) => `<option value="${v}" ${(a.meta.pillars || "normal") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
           ${a.pillars.length ? Object.entries(groups).map(([src, items]) => `<div class="applied-group"><span>${esc(src)}</span><div class="pillar-row small">${items.map((p) => `<img src="${esc(fileUrl(p.path))}" title="${esc(p.path)}" alt="">`).join("")}</div></div>`).join("")
             : `<p class="pillar-empty">${(a.text_pillars || []).length ? "No reference images yet: add some" : "No pillars apply yet. Add reference images"} on the project front page (bible) or on this asset's folder.</p>`}
@@ -3729,7 +3783,7 @@ async function openPreview(action, source = "", instruction = "") {
     if (action === "animate") { state.preview = { ...req, picked: [], search: "" }; return renderAnimateSheet(); }
     if (req.audio) { state.preview = req; return renderAudioSheet(); }
     const bible = action === "variant" || action === "edit" || action === "views" ? false : req.use_bible !== false;
-    state.preview = applyBible({ ...req, model3d: action === "make_3d" ? req.model || "" : "", use_bible: bible, instruction, references: req.references.map((r) => ({ ...r, on: true })) });
+    state.preview = applyBible({ ...req, model3d: action === "make_3d" ? req.model || "" : "", use_bible: bible, instruction, references: previewRefs(req) });
     renderPreview();
     if (action === "make_3d") loadFlowBook();
   } catch (err) { toast(err.message, true); }
@@ -4201,6 +4255,22 @@ function bibleBlock(p) {
 }
 
 // Subject first, then the style bible, then the reference rule, so the subject is never buried under the style text.
+// What the composer lists: the references that will be sent, then the ones offered switched off (a sub-asset's
+// folder pillars, since it takes its look from the parent's picture).
+function previewRefs(req) {
+  return [...req.references.map((r) => ({ ...r, on: true })), ...(req.off_references || []).map((r) => ({ ...r, on: false }))];
+}
+
+// Ticking a pillar that started off adds the pillar rule to the prompt; unticking the last one takes it out.
+function syncPillarRule(p) {
+  const rule = String(p.pillar_rule || "").trim();
+  if (!rule) return;
+  const on = p.references.some((r) => r.on && r.role === "pillar");
+  const has = String(p.prompt || "").includes(rule);
+  if (on && !has) p.prompt = `${String(p.prompt || "").trim()}\n\n${rule}`;
+  if (!on && has) p.prompt = String(p.prompt).replace(rule, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function applyBible(p) {
   const block = bibleBlock(p);
   if (!block) return p;
@@ -4235,7 +4305,7 @@ async function rebuildPreview() {
   const extras = p.references.filter((r) => r.role === "extra");
   try {
     const req = await api("/api/studio/preview", { method: "POST", body: { path: p.asset, action: p.action, source, instruction: p.instruction, model: p.model } });
-    state.preview = applyBible({ ...req, model3d: p.action === "make_3d" ? req.model || "" : p.model3d, instruction: p.instruction, count: p.count, use_bible: p.use_bible, showBible: p.showBible, references: [...req.references.map((r) => ({ ...r, on: true })), ...extras] });
+    state.preview = applyBible({ ...req, model3d: p.action === "make_3d" ? req.model || "" : p.model3d, instruction: p.instruction, count: p.count, use_bible: p.use_bible, showBible: p.showBible, references: [...previewRefs(req), ...extras] });
     renderPreview();
   } catch (err) { toast(err.message, true); }
 }
@@ -5886,7 +5956,7 @@ document.addEventListener("click", async (event) => {
   if (!t || event.target.closest("[data-st-export],[data-imp-use],[data-key-art]")) return;
   if (t.dataset.delete) { event.stopPropagation(); return deleteChat(t.dataset.delete); }
   if (t.dataset.chatStop !== undefined) return api(`/api/agent/sessions/${state.sessionId}/stop`, { method: "POST" }).catch((err) => toast(err.message, true));
-  if (t.dataset.upload) return uploadTo(t.dataset.upload);
+  if (t.dataset.upload) return uploadTo(t.dataset.upload, t.closest(".pillars-sheet") ? pillarSheetDone() : undefined);
   if (t.dataset.newAsset !== undefined) return newAssetDialog(t.dataset.newAsset);
   if (t.dataset.toc) { event.preventDefault(); return document.getElementById(t.dataset.toc)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
   if (t.dataset.obCancel !== undefined) return cancelOnboarding();
@@ -5982,7 +6052,7 @@ document.addEventListener("click", async (event) => {
     if (i >= 0) list.splice(i, 1); else list.push(t.dataset.value);
     return renderOnboarding();
   }
-  if (t.dataset.makePillar) return makePillarDialog(t.dataset.makePillar);
+  if (t.dataset.makePillar) return makePillarDialog(t.dataset.makePillar, t.dataset.pillarAsset ? [t.dataset.pillarAsset] : undefined);
   if (t.dataset.styleText) return addStyleText(t.dataset.styleText);
   if (t.dataset.removeStyle) return removeStyleText(t.dataset.removeStyle);
   if (t.dataset.removePillar) return removePillar(t.dataset.removePillar);
@@ -5995,6 +6065,7 @@ document.addEventListener("click", async (event) => {
     if (event.target.tagName !== "INPUT") return;
     syncPreviewFields();
     state.preview.references[Number(t.dataset.ref)].on = event.target.checked;
+    syncPillarRule(state.preview);
     return renderPreview();
   }
   if (t.dataset.addRef !== undefined) {
@@ -6433,6 +6504,7 @@ async function moveProjectsFolder() {
     toast(`Projects now live in ${folder}`);
     await loadProjects();
     await switchProject(state.projects.includes(state.project) ? state.project : state.projects[0] || "default");
+    if (!$("#projectsView").hidden) await openProjects();  // the grid still lists the old folder's projects
     if (!$("#settingsView").hidden) renderSettings();
     if (state.setup) renderSetup();
   } catch (err) { toast(err.message, true); }
@@ -8793,7 +8865,7 @@ async function openPalette() {
 // ---------- events for the tools above ----------
 
 document.addEventListener("click", async (event) => {
-  const t = event.target.closest("[data-board],[data-board-zoom],[data-lineup],[data-batch],[data-press-kit],[data-key-art],[data-install-sample],[data-job-cancel],[data-dock-toggle],[data-lightbox],[data-lb-close],[data-lb-step],[data-lb-pick],[data-use-prompt],[data-wave-loop],[data-wave-trim],[data-viewer-export],[data-height-save],[data-select-toggle],[data-select-tile],[data-select-all],[data-select-run],[data-select-folder],[data-select-clear],[data-select-gen],[data-select-tripo],[data-tripo-folder],[data-tripo-all],[data-pair-open],#galleryBtn,#paletteBtn");
+  const t = event.target.closest("[data-board],[data-board-zoom],[data-lineup],[data-batch],[data-press-kit],[data-key-art],[data-install-sample],[data-job-cancel],[data-dock-toggle],[data-lightbox],[data-lb-close],[data-lb-step],[data-lb-pick],[data-use-prompt],[data-wave-loop],[data-wave-trim],[data-viewer-export],[data-height-save],[data-select-toggle],[data-select-tile],[data-select-all],[data-select-run],[data-select-folder],[data-select-clear],[data-select-gen],[data-select-pillar],[data-select-tripo],[data-tripo-folder],[data-tripo-all],[data-pair-open],#galleryBtn,#paletteBtn");
   if (!t) return;
   const d = t.dataset;
   if (d.selectToggle !== undefined) {
@@ -8821,6 +8893,7 @@ document.addEventListener("click", async (event) => {
   }
   if (d.selectClear !== undefined && state.select) { state.select.paths.clear(); return syncSelection(); }
   if (d.selectGen !== undefined && state.select?.paths.size) return batchDialog(state.select.folder, [...state.select.paths]);
+  if (d.selectPillar !== undefined && state.select?.paths.size) return makePillarDialog("", [...state.select.paths]);
   if (d.selectTripo !== undefined && state.select?.paths.size) return exportForTripo([...state.select.paths]);
   if (d.tripoFolder !== undefined) { closeMenus(); return exportForTripo(await assetsUnder(d.tripoFolder)); }
   if (d.selectAll !== undefined) {
