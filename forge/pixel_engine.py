@@ -52,7 +52,7 @@ DIRECTION_WORDS = {
 }
 # Best first: the image models that draw the cleanest grid-locked pixel art and keep cells consistent in a sheet.
 RECOMMENDED = ("gpt-image-2-5", "gpt-image-2.5", "gpt_image_2_5", "gpt-image-2", "gpt_image_2", "nano-banana-pro",
-               "3-pro-image", "nano-banana-2-1", "nano-banana-2.1", "nano-banana-2")
+               "3-pro-image", "nano-banana-3", "nano-banana-2-1", "nano-banana-2.1", "nano-banana-2")
 GUIDE_CELL = 256
 
 

@@ -89,6 +89,9 @@ IMAGE_MODELS: dict[str, _ImageModel] = {
         _ImageModel("gpt-image-2", "ElevenLabs · GPT Image 2", 0.06, _IMAGE_ASPECTS, 10, ("1K", "2K", "4K"), "1K", ("low", "medium", "high")),
         _ImageModel("gpt-image-2.5-flare", "ElevenLabs · GPT Image 2.5 Flare", 0.05, _IMAGE_ASPECTS, 10, ("1K", "2K", "4K"), "1K", ("low", "medium", "high", "xhigh", "max")),
         _ImageModel("gpt-image-2.5-sunburst", "ElevenLabs · GPT Image 2.5 Sunburst", 0.10, _IMAGE_ASPECTS, 10, ("1K", "2K", "4K"), "1K", ("low", "medium", "high", "xhigh", "max")),
+        # Price per image is an estimate until ElevenLabs lists it (priced like Nano Banana Pro).
+        _ImageModel("gemini-nano-banana-3", "ElevenLabs · Nano Banana 3", 0.07, _GEMINI_ASPECTS + ("1:4", "4:1", "1:8", "8:1"), 14, ("1K", "2K", "4K", "8K"), "1K",
+                    backgrounds=("transparent", "opaque", "auto")),
         _ImageModel("gemini-3.1-flash-lite-image", "ElevenLabs · Nano Banana 2 Lite", 0.02, _GEMINI_ASPECTS, 14, ("1K",), "1K"),
         _ImageModel("gemini-3.1-flash-image", "ElevenLabs · Nano Banana 2", 0.04, _GEMINI_ASPECTS + ("1:4", "4:1", "1:8", "8:1"), 14, ("512", "1K", "2K", "4K"), "1K"),
         _ImageModel("gemini-3-pro-image", "ElevenLabs · Nano Banana Pro", 0.07, _GEMINI_ASPECTS, 10, ("1K", "2K", "4K"), "1K"),
@@ -114,6 +117,7 @@ UI_IMAGE_MODEL_IDS = (
     "gpt-image-2",
     "gpt-image-2.5-flare",
     "gpt-image-2.5-sunburst",
+    "gemini-nano-banana-3",
     "gemini-3.1-flash-lite-image",
     "gemini-3.1-flash-image",
     "gemini-3-pro-image",

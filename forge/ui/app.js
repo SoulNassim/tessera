@@ -1351,11 +1351,12 @@ function accountCard(p, cfg) {
   const signedIn = !!sv?.connected, keyed = !!(p.key && cfg[`${p.key}_configured`]);
   const waiting = state.serviceWaiting === p.id;
   const keyInfo = KEY_PROVIDERS.find((k) => k.key === p.key);
-  const status = signedIn ? "Signed in" : keyed ? "Key saved" : waiting ? "Finish signing in in your browser…" : "Not connected";
+  const status = signedIn && keyed ? "Signed in · a key is saved too (the sign-in is used)" : signedIn ? "Signed in" : keyed ? "Key saved" : waiting ? "Finish signing in in your browser…" : "Not connected";
   const logo = PROVIDER_LOGO[p.id] ? `<img src="${PROVIDER_LOGO[p.id]}" alt="">` : `<b>${esc(p.name[0])}</b>`;
   const keyForm = p.key ? `<details class="acct-key"><summary>${keyed ? "Replace the key" : p.service ? "Or paste an API key" : "Paste an API key"}</summary>
       <form class="acct-key-form"><input name="${esc(p.key)}_api_key" type="password" autocomplete="off" placeholder="${esc(keyInfo?.hint || "Paste the key")}" aria-label="${esc(p.name)} API key">
-      <button class="mini">Save</button><a href="${esc(keyInfo?.url || "#")}" target="_blank" rel="noopener">Get a key ↗</a></form></details>` : "";
+      <button class="mini">Save</button><a href="${esc(keyInfo?.url || "#")}" target="_blank" rel="noopener">Get a key ↗</a></form>
+      ${keyed ? `<button type="button" class="link-btn acct-key-remove" data-key-remove="${esc(p.key)}">Remove the saved key${signedIn ? " (keep the sign-in)" : ""}</button>` : ""}</details>` : "";
   return `<div class="acct${signedIn || keyed ? " on" : ""}${waiting ? " wait" : ""}" data-acct="${p.id}">
     <span class="acct-logo">${logo}</span>
     <div class="acct-text"><strong>${esc(p.name)}</strong><small>${esc(p.makes)}</small>
@@ -2171,6 +2172,19 @@ $("#settingsView").addEventListener("submit", async (event) => {
     state.studio = null;
     loadServiceModels();
     toast("✓ Key saved");
+    await renderSettings();
+  } catch (err) { toast(err.message, true); }
+});
+
+// Remove a pasted key: the sign-in, if any, carries on alone.
+$("#settingsView").addEventListener("click", async (event) => {
+  const t = event.target.closest("[data-key-remove]");
+  if (!t) return;
+  try {
+    const cfg = await api("/api/config", { method: "PUT", body: { [`${t.dataset.keyRemove}_api_key`]: "" } });
+    state.studio = null;
+    loadServiceModels();
+    toast(cfg[`${t.dataset.keyRemove}_configured`] ? "Removed from Tessera, but a key is still set in your system environment" : "Key removed");
     await renderSettings();
   } catch (err) { toast(err.message, true); }
 });

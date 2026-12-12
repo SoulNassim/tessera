@@ -113,3 +113,20 @@ def test_each_kind_has_its_own_shape_and_background() -> None:
     assert asset_studio.asset_aspect(prop, cfg) == "4:3" and not asset_studio.cutout_background(prop, cfg)
     place = {"kind": "environment", "meta": {"aspect": "21:9", "background": "cutout"}}  # the asset's own choice wins
     assert asset_studio.asset_aspect(place, cfg) == "21:9" and asset_studio.cutout_background(place, cfg)
+
+
+def test_a_signed_in_service_comes_before_a_saved_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Key pasted, then signed in to ElevenLabs: new images go through the sign-in, the same model where it has it."""
+    from forge import service_gen
+
+    models = [{"id": "gemini-nano-banana-2.1", "available": False}, {"id": "elevenlabs:gpt-image-1.5", "available": True}]
+    monkeypatch.setattr(asset_studio, "list_image_models", lambda: models)
+    signed_in = [{"id": "svc:elevenlabs/gemini-nano-banana-3"}, {"id": "svc:elevenlabs/gpt-image-1.5"}]
+    monkeypatch.setattr(service_gen, "cached_catalog", lambda kind: signed_in)
+    cfg = SimpleNamespace(default_image_model="gemini-nano-banana-2.1", demo_mode=False)
+    assert asset_studio.default_image_model(cfg) == "svc:elevenlabs/gpt-image-1.5"
+    signed_in.insert(0, {"id": "svc:elevenlabs/gemini-nano-banana-2.1"})
+    assert asset_studio.default_image_model(cfg) == "svc:elevenlabs/gemini-nano-banana-2.1"
+    # A model the user picked that can run is kept.
+    models[0]["available"] = True
+    assert asset_studio.default_image_model(cfg) == "gemini-nano-banana-2.1"

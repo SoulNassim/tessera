@@ -284,6 +284,16 @@ def default_image_model(cfg: Any) -> str:
     models = list_image_models()
     if any(m["id"] == chosen and m["available"] for m in models):
         return chosen
+    # Signed in to a service (ElevenLabs): that is the account the user means to use, as for sounds, even with a
+    # pasted key still saved. The same model through the sign-in when it has it, else its first one.
+    from forge import service_gen
+    from forge.providers.elevenlabs_image import bare_model_id
+
+    signed_in = [m["id"] for m in service_gen.cached_catalog("image")]
+    if signed_in:
+        wanted = [chosen] + [m["id"] for m in models if m["available"]]
+        same = (f"{service_gen.PREFIX}{svc}/{bare_model_id(w).split(':')[-1]}" for w in wanted for svc in ("elevenlabs", "fal", "higgsfield"))
+        return next((s for s in same if s in signed_in), signed_in[0])
     return next((m["id"] for m in models if m["available"]), chosen)
 
 

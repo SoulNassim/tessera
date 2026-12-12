@@ -89,6 +89,8 @@ def _download(url: str, out_dir: Path, stem: str) -> Path:
 # ---------- model lists ----------
 
 def _pretty(model: str) -> str:
+    if "nano-banana" in model:  # Google's own name: "gemini-nano-banana-3" is Nano Banana 3
+        model = model.removeprefix("gemini-")
     words = model.replace("_", "-").split("-")
     return " ".join(w.upper() if w in ("gpt", "glb", "sam", "3d") else w.capitalize() for w in words)
 
@@ -129,7 +131,7 @@ def _service_models(service: str, kind: str) -> list[dict[str, Any]]:
     if service == "elevenlabs" and kind == "image":
         schema = services.tool_schema(service, "creative_generate_image")["inputSchema"]
         enum = (schema.get("properties", {}).get("model_id") or {}).get("enum") or []
-        return [entry(m, _pretty(m)) for m in enum if m not in SKIP_MODELS]
+        return [entry(m, _pretty(m)) for m in enum if m not in SKIP_MODELS and not m.endswith("-upscale")]
     if service == "tripo" and kind == "3d":
         # The Studio sign-in makes 3D only; its image tools redraw pictures, they don't draw from text.
         from forge import tripo_studio

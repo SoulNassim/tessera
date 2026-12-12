@@ -1797,6 +1797,7 @@ body.gallery-mode .asset-tile.add, body.gallery-mode .actions-row { display: non
 .acct.on .acct-status { color: var(--brand); }
 .acct-act { align-self: center; }
 .acct-key { margin-top: 6px; }
+.acct-key-remove { margin-top: 6px; font-size: 12px; color: var(--bad); }
 .acct-key summary { cursor: pointer; color: var(--faint); font-size: 12px; list-style: none; }
 .acct-key summary::-webkit-details-marker { display: none; }
 .acct-key summary:hover { color: var(--muted); text-decoration: underline; }

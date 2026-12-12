@@ -181,3 +181,17 @@ def test_signed_in_sound_generators_come_first(tools: FakeTools, monkeypatch: py
     assert not music[1]["available"]  # no Stability key: offered, but never run as a silent demo
     cfg.demo_mode = True  # demo mode never reaches a paid service
     assert not asset_studio.list_audio_models()[0]["available"]
+
+
+def test_elevenlabs_lists_nano_banana_3_without_its_upscaler(monkeypatch):
+    from forge import service_gen, services
+    from forge.providers import elevenlabs_image
+
+    enum = ["gemini-nano-banana-3", "gemini-nano-banana-3-upscale", "topaz-image-upscale-v2", "gpt-image-2"]
+    monkeypatch.setattr(services, "tool_schema", lambda service, tool: {"inputSchema": {"properties": {"model_id": {"enum": enum}}}})
+    listed = service_gen._service_models("elevenlabs", "image")
+    assert [m["id"] for m in listed] == ["svc:elevenlabs/gemini-nano-banana-3", "svc:elevenlabs/gpt-image-2"]
+    assert listed[0]["label"] == "ElevenLabs · Nano Banana 3"
+    # With an ElevenLabs key too.
+    spec = elevenlabs_image.IMAGE_MODELS["gemini-nano-banana-3"]
+    assert "gemini-nano-banana-3" in elevenlabs_image.UI_IMAGE_MODEL_IDS and "8K" in spec.resolutions
