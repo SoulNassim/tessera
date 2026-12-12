@@ -289,7 +289,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Forge Asset Maker API",
-    version="1.1.3",
+    version="1.2.0",
     description="Playful, lightweight, agent-drivable asset maker for game prototyping",
     lifespan=lifespan,
 )
@@ -1481,9 +1481,25 @@ async def api_service_connect(service: str, request: Request) -> dict[str, Any]:
     # The browser comes back to this same Tessera server once the user has signed in.
     redirect_uri = str(request.base_url).rstrip("/").replace("://localhost", "://127.0.0.1") + services.CALLBACK_PATH
     try:
-        return {"authorize_url": await asyncio.to_thread(services.start_sign_in, service, redirect_uri)}
+        url = await asyncio.to_thread(services.start_sign_in, service, redirect_uri)
     except (services.ServiceError, httpx.HTTPError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Tessera's native window (pywebview) drops a scripted window.open: on macOS only real link clicks reach the
+    # browser. The window asks the server, which runs on the same machine, to open the sign-in page instead.
+    opened = False
+    with contextlib.suppress(ValueError):
+        if (await request.json() or {}).get("open_browser"):
+            opened = await asyncio.to_thread(_open_in_browser, url)
+    return {"authorize_url": url, "opened": opened}
+
+
+def _open_in_browser(url: str) -> bool:
+    import webbrowser
+
+    try:
+        return bool(webbrowser.open(url))
+    except Exception:  # noqa: BLE001 — no browser here: the window still has the URL
+        return False
 
 
 @app.get("/api/services/callback", response_class=HTMLResponse)
@@ -2074,7 +2090,13 @@ def api_overview_read_file(path: str, project: str = "default") -> dict[str, Any
 
 @app.put("/api/overview/file")
 async def api_overview_write_file(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
-    saved = _overview_call(project_overview.write_text_file, _ws_dir(project), str(payload.get("path") or ""), str(payload.get("content") or ""))
+    from forge import subassets
+
+    ws, rel = _ws_dir(project), str(payload.get("path") or "")
+    is_new = rel.lower().endswith(".md") and not _overview_call(project_overview.resolve_rel, ws, rel).exists()
+    saved = _overview_call(project_overview.write_text_file, ws, rel, str(payload.get("content") or ""))
+    if is_new:  # a new asset gets the sub-assets its folder lists (empty pages: nothing is generated)
+        saved["subassets"] = subassets.fill_slots(ws, rel)
     await workspace_changed(project)
     return saved
 
@@ -3342,6 +3364,82 @@ async def api_studio_split(payload: dict[str, Any], project: str = "default") ->
     )
     await workspace_changed(project)
     return {"created": created}
+
+
+# ---------- sub-assets (forge/subassets.py) and 2D rigs (forge/rig2d.py) ----------
+
+@app.post("/api/studio/subassets")
+async def api_studio_subasset_create(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    """A new sub-asset under `parent`: {parent, name, kind, prompt}."""
+    from forge import subassets
+
+    rel = _overview_call(subassets.create, _ws_dir(project), str(payload.get("parent") or ""), str(payload.get("name") or ""),
+                         str(payload.get("kind") or ""), str(payload.get("prompt") or ""))
+    await workspace_changed(project)
+    return {"path": rel}
+
+
+@app.post("/api/studio/subassets/slots")
+async def api_studio_subasset_slots(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    """Add the sub-assets the parent's folder lists and it doesn't have yet."""
+    from forge import subassets
+
+    created = _overview_call(subassets.fill_slots, _ws_dir(project), str(payload.get("parent") or ""))
+    await workspace_changed(project)
+    return {"created": created}
+
+
+@app.get("/api/overview/folder/slots")
+def api_overview_folder_slots(path: str = "", project: str = "default") -> dict[str, Any]:
+    from forge import subassets
+
+    ws = _ws_dir(project)
+    folder = _overview_call(project_overview.resolve_rel, ws, path) if path else ws.resolve()
+    return {"slots": subassets.folder_slots(ws, folder), "kinds": list(asset_studio.ASSET_KINDS)}
+
+
+@app.put("/api/overview/folder/slots")
+async def api_overview_set_folder_slots(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    """The sub-assets every asset in a folder gets: {path, slots: [{name, kind, prompt}]}."""
+    from forge import subassets
+
+    slots = _overview_call(subassets.set_folder_slots, _ws_dir(project), str(payload.get("path") or ""), list(payload.get("slots") or []))
+    await workspace_changed(project)
+    return {"slots": slots}
+
+
+@app.get("/api/studio/rig2d")
+def api_studio_rig2d(path: str, project: str = "default") -> dict[str, Any]:
+    from forge import rig2d
+
+    return {"rig": _overview_call(rig2d.describe, _ws_dir(project), path)}
+
+
+@app.post("/api/studio/rig2d/cut")
+async def api_studio_rig2d_cut(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    """Cut a parts sheet into parts, guess the skeleton with Tess's model, and save the rig and its Spine export."""
+    from forge import rig2d
+
+    ws, image = _ws_dir(project), str(payload.get("image") or "")
+    _overview_call(game_tools._asset_image, ws, image)
+    try:
+        rig = await rig2d.cut(ws, str(payload.get("asset") or ""), image, _agent_model_call)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await workspace_changed(project)
+    return {"rig": rig}
+
+
+@app.put("/api/studio/rig2d")
+async def api_studio_rig2d_save(payload: dict[str, Any], project: str = "default") -> dict[str, Any]:
+    """Save the parts' names, parents, joints and draw order as edited on the page; writes the Spine export again."""
+    from forge import rig2d
+
+    rig = _overview_call(rig2d.save_rig, _ws_dir(project), str(payload.get("asset") or ""), dict(payload.get("rig") or {}))
+    await workspace_changed(project)
+    return {"rig": rig}
 
 
 # A pack in progress, per project and level, so one level can't run twice at once.

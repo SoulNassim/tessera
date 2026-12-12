@@ -160,3 +160,23 @@ def test_tripo_signs_in_with_the_claude_code_client(fake: FakeService) -> None:
     assert tripo["url"] == "https://msapi.tripo3d.ai/mcp"
     assert tripo["client_id"] == "studio-claude-code" and tripo["callback_port"] == "3000"
     assert any(s["id"] == "tripo" for s in services.status())
+
+
+def test_connect_opens_the_browser_for_the_native_window(monkeypatch):
+    """pywebview drops a scripted window.open, so the native window has the server open the sign-in page."""
+    from fastapi.testclient import TestClient
+
+    from forge.server import app as server
+
+    monkeypatch.setattr(server.services, "start_sign_in", lambda service, redirect: f"https://example.test/authorize?s={service}")
+    opened = []
+    monkeypatch.setattr(server, "_open_in_browser", lambda url: opened.append(url) or True)
+    client = TestClient(server.app, base_url="http://127.0.0.1:8420")
+
+    plain = client.post("/api/services/elevenlabs/connect").json()
+    assert plain == {"authorize_url": "https://example.test/authorize?s=elevenlabs", "opened": False}
+    assert opened == []
+
+    native = client.post("/api/services/elevenlabs/connect", json={"open_browser": True}).json()
+    assert native["opened"] is True
+    assert opened == ["https://example.test/authorize?s=elevenlabs"]

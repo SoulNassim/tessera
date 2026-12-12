@@ -15,6 +15,7 @@ from typing import Any
 
 from forge.asset_studio import AUDIO_KINDS, AUDIO_SUFFIXES, assets_under, describe_asset
 from forge.overview import IMAGE_SUFFIXES, build_overview, humanize, resolve_rel
+from forge.subassets import count_children, parent_path
 
 # Pinned so a press kit made today keeps working; it only loads when someone opens a page with a 3D model.
 MODEL_VIEWER = "https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"
@@ -56,7 +57,14 @@ def board_entry(ws_dir: Path, rel: str) -> dict[str, Any]:
         "model": models[0]["path"] if models else "",
         "height_m": height,
         "prompt": asset["prompt"],
+        "parent": _parent_rel(ws_dir, asset["path"]),
+        "subassets": count_children(resolve_rel(ws_dir, asset["path"])),
     }
+
+
+def _parent_rel(ws_dir: Path, rel: str) -> str:
+    page = parent_path(resolve_rel(ws_dir, rel))
+    return page.resolve().relative_to(ws_dir.resolve()).as_posix() if page else ""
 
 
 def board(ws_dir: Path, project: str, ov: dict[str, Any] | None = None) -> dict[str, Any]:

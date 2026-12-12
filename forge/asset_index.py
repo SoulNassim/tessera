@@ -41,7 +41,7 @@ ICON_DIR = "icons"
 ICON_KINDS = ("item", "weapon", "prop", "character", "creature", "vehicle")
 SOUND_KINDS = ("sfx", "voice", "music")
 # Kinds that never get a 3D model: "not made yet" in the model column would send the reader after art that never comes.
-NO_MODEL_KINDS = ("sfx", "voice", "music", "material", "ui")
+NO_MODEL_KINDS = ("sfx", "voice", "music", "material", "ui", "rig2d")
 
 
 def _game_size_copy(ws_dir: Path, winner: str, rel: str) -> str:
@@ -195,6 +195,7 @@ def _animations(ws_dir: Path, meta: dict[str, Any], outputs: list[dict[str, Any]
 
 def _rows(ws_dir: Path) -> list[dict[str, Any]]:
     from forge import model_info
+    from forge import rig2d, subassets
     from forge.asset_studio import assets_under, list_outputs, output_history, read_asset
 
     rows = []
@@ -240,8 +241,18 @@ def _rows(ws_dir: Path) -> list[dict[str, Any]]:
             "anim_dir": f"{Path(rel).with_suffix('').as_posix()}/animations/",
             "sprites": _sprite_sets(ws_dir, path),
             "demo": demo,
+            "parent": (subassets.parent_of(ws_dir, rel) or {}).get("path", ""),
+            "parent_title": (subassets.parent_of(ws_dir, rel) or {}).get("title", ""),
+            "rig2d": _rig2d(rig2d.describe(ws_dir, rel)) if kind == "rig2d" else None,
         })
-    return rows
+    # A parent first, then its sub-assets.
+    return sorted(rows, key=lambda r: (str(Path(r["parent"] or r["rel"]).with_suffix("")), bool(r["parent"]), r["rel"]))
+
+
+def _rig2d(rig: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not rig:
+        return None
+    return {"dir": f"{rig['dir']}/", "rig_json": rig["rig_json"], "spine": rig["spine"], "parts": [p["name"] for p in rig["parts"]]}
 
 
 def _sprite_sets(ws_dir: Path, page: Path) -> list[dict[str, Any]]:
@@ -329,6 +340,8 @@ def render(ws_dir: Path, title: str = "", rows: list[dict[str, Any]] | None = No
         "- Art that isn't made yet: keep a placeholder and add it to `tessera/REQUESTS.md`. The user makes it in Tessera.",
         "- A 3D game whose asset only has a picked image (no 3D model yet): show that image as a flat sprite or camera-facing billboard now, and swap in the model when its row gets one. The image is a reference sheet, not the final look in the game.",
         "- Sounds have no 3D model: \"sound ready\" means the picked sound is the file to use.",
+        "- A row named `Parent › Name` is a sub-asset: another form of the parent asset for the game, such as a character's top-down sprite, icon or 2D rig. Use it where the game shows that form; the parent's picture is the main art (splash, portrait).",
+        "- A 2D rig (kind `rig2d`) is a character cut into parts for bone animation. `rig.json` lists each part's image, size (px), the joint it turns around (`pivot`, px in its own image, y down), its parent part, where that joint sits on the parent (`attach`) and the draw order (`z`, back to front): put each part's pivot on its parent's attach point to assemble it. The Spine export (Spine 4.1 JSON, images in `images/` beside it) imports into Spine, DragonBones and the Spine runtimes for Godot and Unity.",
         f"- Paths are relative to the game folder. {done} of {len(rows)} assets have finished files.",
         "",
         "## Placing models",
@@ -390,6 +403,12 @@ def render(ws_dir: Path, title: str = "", rows: list[dict[str, Any]] | None = No
                 anims = ", ".join(f"{n} {a['frames']}f@{a['fps']}fps{' loop' if a['loop'] else ' once'}" for n, a in s["animations"].items()) or "still only"
                 where = f"sheet `{prefix}{s['sheet']}` + Aseprite `{prefix}{s['aseprite']}` + Godot `{prefix}{s['godot']}`" if s["sheet"] else f"frames in `{prefix}{s['dir']}` (not exported yet)"
                 extra.append(f"pixel sprites '{s['name']}' {s['frame_px']}px, facing {'/'.join(s['directions'])}: {anims}; {where}")
+            if r.get("rig2d"):
+                rig = r["rig2d"]
+                extra.append(f"2D rig, {len(rig['parts'])} parts ({', '.join(rig['parts'])}): rig `{prefix}{rig['rig_json']}`"
+                             + (f", Spine JSON `{prefix}{rig['spine']}`" if rig["spine"] else "") + f", part images in `{prefix}{rig['dir']}`")
+            elif r["kind"] == "rig2d":
+                extra.append("2D rig: parts not cut yet")
             if r["kit_dir"]:
                 extra.append(f"modular kit: read `{prefix}{r['kit_dir']}kit.json` for how the pieces fit")
             if r["maps_dir"]:
@@ -409,7 +428,8 @@ def render(ws_dir: Path, title: str = "", rows: list[dict[str, Any]] | None = No
                 model += DEMO_MARK
             if "rig" in demo:
                 extra = [e + DEMO_MARK if e.startswith(("rig ", f"{len(r['animations'])} clip")) else e for e in extra]
-            lines.append(f"| {r['title']} | {r['kind']} | {picture} | {model} | {_placement_cell(r['placement'])} | {', '.join(extra) or '—'} |")
+            name = f"{r['parent_title']} › {r['title']}" if r.get("parent") else r["title"]
+            lines.append(f"| {name} | {r['kind']} | {picture} | {model} | {_placement_cell(r['placement'])} | {', '.join(extra) or '—'} |")
     return "\n".join(lines) + "\n"
 
 
@@ -438,6 +458,8 @@ def render_json(ws_dir: Path, title: str = "", rows: list[dict[str, Any]] | None
             "kit": f"{prefix}{r['kit_dir']}kit.json" if r["kit_dir"] else "",
             "material_maps": at(r["maps_dir"]),
             "demo_placeholders": r.get("demo") or [],
+            "parent": r.get("parent") or "",
+            "rig2d": {"dir": at(r["rig2d"]["dir"]), "rig_json": at(r["rig2d"]["rig_json"]), "spine": at(r["rig2d"]["spine"]), "parts": r["rig2d"]["parts"]} if r.get("rig2d") else None,
             "sprites": [{**s, "dir": at(s["dir"]), "sheet": at(s["sheet"]), "aseprite": at(s["aseprite"]), "godot": at(s["godot"])} for s in r.get("sprites") or []],
             **({"in_game": in_game.get(r["rel"], [])} if link and link["game"]["linked"] else {}),
         })

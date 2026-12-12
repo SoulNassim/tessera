@@ -1,0 +1,44 @@
+/* Sub-assets and 2D rigs on the asset page (forge/ui/subassets.js). */
+.sub-crumb { display: inline-flex; align-items: center; gap: 2px; align-self: center; padding: 3px 9px 3px 5px; margin-right: 4px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--control); color: var(--muted); font: 500 12px var(--sans); cursor: pointer; }
+.sub-crumb:hover { color: var(--text); border-color: var(--brand-line); }
+.sub-crumb svg { width: 14px; height: 14px; }
+.sub-count { align-self: center; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--brand-line); background: var(--brand-soft); color: var(--brand-hi); font: 600 11px var(--mono); cursor: pointer; }
+.tile-subs { position: absolute; bottom: 8px; left: 8px; padding: 2px 7px; border-radius: 6px; font: 600 11px var(--mono); color: var(--brand-hi); background: rgba(9, 9, 11, .86); border: 1px solid var(--brand-line); }
+
+.sub-parent-toggle { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.sub-parent-toggle img { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; border: 1px solid var(--line-strong); }
+.sub-parent-toggle.off { opacity: .6; cursor: default; }
+
+.sub-head { display: flex; align-items: center; gap: 8px; }
+.sub-head .grow { flex: 1; }
+.sub-hint { margin: -4px 0 10px; }
+.sub-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.sub-card { display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.sub-card:hover { border-color: var(--brand-line); }
+.sub-card .sub-img { display: grid; place-items: center; aspect-ratio: 1; background: var(--panel); overflow: hidden; }
+.sub-card .sub-img img { width: 100%; height: 100%; object-fit: contain; }
+.sub-card.empty .sub-img { opacity: .55; }
+.sub-card .sub-text { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+.sub-card .sub-text strong { font-size: 13px; font-weight: 600; }
+.sub-card .sub-text small { font-size: 11.5px; color: var(--faint); }
+.sub-card.add { border-style: dashed; justify-content: center; align-items: center; min-height: 150px; background: transparent; }
+.sub-card.add .sub-text { align-items: center; text-align: center; }
+.sub-plus { font: 300 34px/1 var(--sans); color: var(--brand-hi); }
+
+.slot-dlg #slotRows { display: grid; gap: 8px; margin: 10px 0; }
+.slot-row { display: grid; grid-template-columns: 1fr 130px 1.6fr auto; gap: 6px; align-items: center; }
+
+.rig2d-panel { border-color: var(--brand-line); background: linear-gradient(180deg, var(--brand-soft), transparent 70%), var(--panel); }
+.rig2d-panel .btn-link.mini { padding: 4px 10px; font-size: 12px; }
+.rig-edit { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 12px; margin-top: 12px; }
+.rig-stage { display: flex; flex-direction: column; gap: 4px; }
+.rig-stage canvas { width: 100%; max-width: 280px; height: auto; border-radius: 10px; border: 1px solid var(--line-strong); background: repeating-conic-gradient(#14141a 0% 25%, #101015 0% 50%) 0 0 / 16px 16px; cursor: grab; touch-action: none; }
+.rig-stage small { font-size: 11px; color: var(--faint); }
+.rig-parts { display: grid; gap: 4px; max-height: 340px; overflow: auto; padding-right: 4px; }
+.rig-part { display: grid; grid-template-columns: 40px 1fr 1fr 48px; gap: 6px; align-items: center; padding: 3px; border-radius: 8px; }
+.rig-part.on { background: rgba(245, 158, 11, .1); }
+.rig-part input, .rig-part select { min-width: 0; font-size: 12px; padding: 4px 6px; }
+.rig-thumb { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); cursor: crosshair; }
+.rig-thumb img { max-width: 100%; max-height: 100%; }
+.rig-thumb i { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 1.5px #09090b; pointer-events: none; }
+@media (max-width: 760px) { .rig-edit { grid-template-columns: 1fr; } }

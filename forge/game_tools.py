@@ -163,13 +163,13 @@ def detect_parts(ws_dir: Path, image_rel: str) -> list[dict[str, float]]:
     return boxes
 
 
-def detect_sheet_items(ws_dir: Path, image_rel: str) -> list[dict[str, float]]:
+def detect_sheet_items(ws_dir: Path, image_rel: str, *, min_area: float = 0.002, limit: int = 24, join: int = 7) -> list[dict[str, float]]:
     """One box per object on a sheet (a prop sheet), row by row. Objects are the separate blobs on the background;
     bits close together (a pile of bones, rubble round a pillar) count as one."""
     image = Image.open(_asset_image(ws_dir, image_rel))
     scale = min(1.0, 320 / max(image.size))
     mask = _foreground_mask(image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale)))))
-    mask = mask.filter(ImageFilter.MaxFilter(7))  # join an object's loose bits
+    mask = mask.filter(ImageFilter.MaxFilter(join))  # join an object's loose bits
     w, h = mask.size
     pixels = mask.load()
     seen = bytearray(w * h)
@@ -187,7 +187,7 @@ def detect_sheet_items(ws_dir: Path, image_rel: str) -> list[dict[str, float]]:
                 if 0 <= n < w * h and not seen[n] and pixels[n % w, n // w]:
                     seen[n] = 1
                     stack.append(n)
-        if size > w * h * 0.002:
+        if size > w * h * min_area:
             boxes.append([x0, y0, x1 + 1, y1 + 1])
     # The dilation grew every box by 3 px: give that back as padding, and read the boxes in rows, top to bottom.
     out = [{"x": max(0.0, b[0] / w), "y": max(0.0, b[1] / h), "w": min(1.0, (b[2] - b[0]) / w), "h": min(1.0, (b[3] - b[1]) / h)} for b in boxes]
@@ -196,7 +196,7 @@ def detect_sheet_items(ws_dir: Path, image_rel: str) -> list[dict[str, float]]:
         mid = box["y"] + box["h"] / 2
         row = next((r for r in rows if abs(mid - (r[0]["y"] + r[0]["h"] / 2)) < max(r[0]["h"], box["h"]) / 2), None)
         (row.append(box) if row else rows.append([box]))
-    return [b for r in rows for b in sorted(r, key=lambda b: b["x"])][:24]
+    return [b for r in rows for b in sorted(r, key=lambda b: b["x"])][:limit]
 
 
 def _knock_out_background(crop: Image.Image) -> Image.Image:

@@ -312,7 +312,10 @@ Projects are plain folders: readable, diffable and yours.
 | `README.md` in a folder | That folder's page; its `# Heading` is the title, the first paragraph the summary |
 | Root `README.md` (or `GAME.md`) | The project's front page |
 | `cover.png` / `.jpg` / `.webp` | Hero image of its folder (at the root: the project's key art) |
-| `.md` with `kind:` and `prompt:` in its header | An asset. Kinds: character, creature, item, weapon, prop, environment, level, vehicle, ui, vfx, sfx, voice, music |
+| `.md` with `kind:` and `prompt:` in its header | An asset. Kinds: character, creature, item, weapon, prop, environment, level, vehicle, ui, vfx, sfx, voice, music, material, kit, rig2d |
+| `<asset>/<name>.md` (a page in an asset's own folder) | A sub-asset: another form of that asset for the game (a character's top-down sprite, icon or 2D rig). Its new images start from the parent's picked image unless its header says `use_parent: false` |
+| `subassets:` in a folder's `README.md` header | Slots every new asset in that folder (and below) gets as empty sub-asset pages, e.g. `- {name: Battle rig, kind: rig2d}` |
+| `kind: rig2d` | A parts sheet for 2D bone animation: Tessera cuts it into parts, guesses the joints and writes `parts/rig.json` and a Spine 4.1 export (`parts/spine/`) |
 | `pillars/*.png` (root = project bible) | Reference images sent with every generation at or below that folder |
 | `pillars/*.md` | Style-bible text added in front of every prompt at or below that folder |
 | `pillars:` / `aspect:` / `height_m:` in an asset header | Pillar strength, framing (`16:9`…) and height in metres |

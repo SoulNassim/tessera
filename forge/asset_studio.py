@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from forge.layout import Layout
-from forge import tripo
+from forge import subassets, tripo
 from forge.blueprint_contract import read_frontmatter, serialize_frontmatter, split_frontmatter
 from forge.config import load_config
 from forge.models import AssetType
@@ -58,7 +58,7 @@ MESH_CHOICES: dict[str, list[Any]] = {
 }
 POLYCOUNT_PRESETS = (1500, 3000, 6000, 12000, 30000, 100000)
 # The fixed set of asset kinds; the UI offers these as tags so nobody has to type them.
-ASSET_KINDS = ("character", "creature", "item", "weapon", "prop", "environment", "level", "vehicle", "ui", "vfx", "sfx", "voice", "music", "material", "kit")
+ASSET_KINDS = ("character", "creature", "item", "weapon", "prop", "environment", "level", "vehicle", "ui", "vfx", "sfx", "voice", "music", "material", "kit", "rig2d")
 # The shape and background each kind of image gets unless Settings → Generators or the asset itself says otherwise.
 # "cutout": the subject alone, background removed. "scene": a whole picture, background kept.
 KIND_DEFAULTS: dict[str, dict[str, str]] = {
@@ -73,6 +73,8 @@ KIND_DEFAULTS: dict[str, dict[str, str]] = {
     "ui": {"aspect": "3:4", "background": "cutout"},
     "vfx": {"aspect": "16:9", "background": "cutout"},
     "material": {"aspect": "1:1", "background": "scene"},
+    # A parts sheet: every piece apart on a flat background, which Tessera cuts up itself (forge/rig2d.py).
+    "rig2d": {"aspect": "4:3", "background": "scene"},
 }
 KIND_ASPECT = {kind: d["aspect"] for kind, d in KIND_DEFAULTS.items()}
 # Kinds that are a whole picture by default: their background is part of the image, so it is never cut out.
@@ -119,6 +121,12 @@ MATERIAL_RULE = (
     "image, edge to edge, with what leaves one side carrying on at the opposite side. "
     "Even, shadowless light. No perspective, horizon, objects, frame, vignette or text, and no single feature that stands "
     "out: the pattern is spread evenly, so it can repeat."
+)
+# A sub-asset's new images start from its parent's picked image (forge/subassets.py).
+PARENT_RULE = (
+    "The first attached image is {parent}: this asset is a version of that same subject for the game. Keep who it is: "
+    "face, hair, body shape, colours, outfit, markings and accessories. Redraw it as described above, in the framing, "
+    "view and size described, not as a copy of that picture."
 )
 EDIT_RULE = "Edit the first attached image. Change only what is described above and keep everything else identical."
 # Level kit: one picture of a level section, then every prop in it on one sheet that Tessera cuts up on this computer,
@@ -383,6 +391,9 @@ def describe_asset(ws_dir: Path, rel: str, full: bool = True) -> dict[str, Any]:
         "text_pillars": collect_text_pillars(ws_dir, path),
         "style_rules": collect_style_rules(ws_dir, path, meta),
         "outputs": list_outputs(ws_dir, path),
+        "parent": subassets.parent_of(ws_dir, rel),
+        "subassets": subassets.children_of(ws_dir, rel),
+        "slots": subassets.folder_slots(ws_dir, path.parent),
     }
 
 
@@ -717,6 +728,14 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
     references: list[dict[str, str]] = []
     if source:
         references.append({"path": source, "source": "Source image", "role": "source"})
+    parent = asset.get("parent") if action == "candidates" and subassets.uses_parent(asset["meta"]) else None
+    if parent and parent["winner"] and Path(parent["winner"]).suffix.lower() in REF_IMAGE_SUFFIXES and resolve_rel(ws_dir, parent["winner"]).is_file():
+        references.append({"path": parent["winner"], "source": parent["title"], "role": "parent"})
+        parts.append({"source": f"Parent · {parent['title']}", "text": PARENT_RULE.format(parent=parent["title"]), "role": "rule"})
+    if asset["kind"] == "rig2d" and action in ("candidates", "variant"):
+        from forge import rig2d
+
+        parts.append({"source": "2D rig parts sheet", "text": rig2d.PARTS_SHEET_RULE, "role": "rule"})
     strength = pillar_strength(asset["meta"])
     if action == "candidates" and strength != "off":
         # Pillars only steer new images; a variant or edit works from its source image alone.
@@ -726,6 +745,8 @@ def build_request(ws_dir: Path, rel: str, action: str, *, source: str = "", inst
     if asset["kind"] == "material" and action in ("candidates", "variant"):
         parts.append({"source": "Material", "text": MATERIAL_RULE, "role": "rule"})
     if action != "candidates" or any(ref["role"] == "pillar" for ref in references):
+        if parent and any(ref["role"] == "parent" for ref in references) and action == "candidates":
+            rule = "Apart from the first attached image (the subject itself): " + rule[0].lower() + rule[1:]
         parts.append({"source": "Reference rule", "text": rule, "role": "rule"})
     aspect = asset_aspect(asset, cfg) if action == "candidates" else cfg.image_aspect_ratio
     prompt = compose_prompt([part["text"] for part in parts], cfg, aspect)

@@ -1,6 +1,7 @@
 // Tessera Studio: the project's pages in an editor frame (tree, page, inspector, bottom panel), and Tess's chat.
 // The overview is built from whatever folders the project has; nothing here knows folder names.
 import { initDrops, dropFiles } from "./drops.js";
+import { initSubassets, parentCrumb, useParentToggle, subassetBlock, rig2dPanel } from "./subassets.js";
 import { ask } from "./ask.js";
 import * as shell from "./shell.js";   // relative, so the website's demo copy (served from a sub-folder) finds it too
 
@@ -1145,7 +1146,8 @@ async function connectService(id) {
   state.serviceWaiting = id;
   renderServiceCards();
   let url;
-  try { url = (await api(`/api/services/${id}/connect`, { method: "POST" })).authorize_url; } catch (err) {
+  let opened = false;
+  try { ({ authorize_url: url, opened } = await api(`/api/services/${id}/connect`, { method: "POST", body: { open_browser: !tab } })); } catch (err) {
     // Say why in the tab too, in case the browser won't let Tess close it.
     try { tab.document.body.innerHTML = `<p style="font:16px system-ui;padding:40px">Sign-in could not start: ${esc(err.message)}</p>`; } catch { /* already gone */ }
     tab?.close();
@@ -1154,7 +1156,7 @@ async function connectService(id) {
     return toast(err.message, true);
   }
   if (tab) tab.location.href = url;
-  else window.open(url, "_blank", "noopener");
+  else if (!opened) window.open(url, "_blank", "noopener");
   clearTimeout(state.serviceTimer);
   let tries = 0;
   const poll = async () => {
@@ -2573,7 +2575,7 @@ function assetTiles(assets, folderPath, opts = {}) {
   const gridKey = opts.grid ?? folderPath;
   return `${bar ? gridBar(assets, folderPath) : ""}<div class="asset-grid"${folderPath !== undefined && !pick ? ` data-grid="${esc(gridKey)}"` : ""}>${assets.map((f) => `
     <button class="asset-tile${pick && state.select.paths.has(f.path) ? " selected" : ""}${f.picked === false ? " nowin" : ""}" ${pick ? `data-select-tile="${esc(f.path)}"` : `data-open="${esc(f.path)}"`} data-tile="${esc(f.path)}"${pick ? "" : ' draggable="true"'} data-name="${esc(displayTitle(f.title))}" data-kind="${esc(f.asset_kind || "")}" data-flags="${tileFlags(f)}" data-changed="${Number(f.changed) || 0}"${f.thumb ? ` data-thumb="${esc(f.thumb)}"` : ""}${f.audio ? ` data-hover-audio="${esc(f.audio)}"` : ""}${f.model ? ` data-hover-model="${esc(f.model)}"` : ""}>
-      <span class="asset-img">${f.thumb ? `<img src="${esc(thumbUrl(f.thumb, 320))}" alt="" loading="lazy" decoding="async">` : f.audio ? `<span class="asset-sound"><span class="wave" aria-hidden="true">${"<i></i>".repeat(14)}</span><small>Hover to listen</small></span>` : kindArt(f.asset_kind)}<span class="kind-tag">${esc(f.asset_kind)}</span>${f.model ? `<span class="tile-3d">${icon("cube")}3D</span>` : ""}${f.thumb ? `<span class="tile-pillar" role="button" tabindex="0" data-make-pillar="${esc(f.thumb)}" title="Make this image a pillar: a style reference for a whole folder">${icon("layers")}</span>` : ""}${pick || f.audio ? "" : `<span class="tile-copy"><span role="button" tabindex="0" data-copy-prompt="${esc(f.path)}" title="Copy the full prompt as sent, with the style bible">${icon("copy")}</span><span role="button" tabindex="0" data-copy-images="${esc(f.path)}" title="Copy the pillar images sent with every generation">${icon("images")}</span></span>`}</span>
+      <span class="asset-img">${f.thumb ? `<img src="${esc(thumbUrl(f.thumb, 320))}" alt="" loading="lazy" decoding="async">` : f.audio ? `<span class="asset-sound"><span class="wave" aria-hidden="true">${"<i></i>".repeat(14)}</span><small>Hover to listen</small></span>` : kindArt(f.asset_kind)}<span class="kind-tag">${esc(f.asset_kind)}</span>${f.subassets ? `<span class="tile-subs" title="${f.subassets} sub-asset${f.subassets === 1 ? "" : "s"}">+${f.subassets}</span>` : ""}${f.model ? `<span class="tile-3d">${icon("cube")}3D</span>` : ""}${f.thumb ? `<span class="tile-pillar" role="button" tabindex="0" data-make-pillar="${esc(f.thumb)}" title="Make this image a pillar: a style reference for a whole folder">${icon("layers")}</span>` : ""}${pick || f.audio ? "" : `<span class="tile-copy"><span role="button" tabindex="0" data-copy-prompt="${esc(f.path)}" title="Copy the full prompt as sent, with the style bible">${icon("copy")}</span><span role="button" tabindex="0" data-copy-images="${esc(f.path)}" title="Copy the pillar images sent with every generation">${icon("images")}</span></span>`}</span>
       <strong>${f.picked === false ? `<i class="nowin-dot" title="No winner picked yet"></i>` : ""}${esc(displayTitle(f.title))}</strong>
       <small class="tile-meta">${esc(tileMeta(f))}</small>
     </button>`).join("")}
@@ -2937,7 +2939,7 @@ function addCandidateImages(files) {
 
 const KIND_ICON = new Proxy({}, { get: (_, k) => (ICON[k] ? icon(k) : AUDIO_KINDS.includes(k) ? icon("sound") : "") });
 
-const KIND_LABEL = { environment: "Place", level: "Level", kit: "Modular kit", ui: "UI", vfx: "Effect", sfx: "Sound effect", voice: "Voice line", music: "Music" };
+const KIND_LABEL = { rig2d: "2D rig", environment: "Place", level: "Level", kit: "Modular kit", ui: "UI", vfx: "Effect", sfx: "Sound effect", voice: "Voice line", music: "Music" };
 
 function kindTags(kinds, selected) {
   return `<div class="kind-tags" role="radiogroup" aria-label="Kind">${kinds.map((k) => `<label class="kind-chip"><input type="radio" name="kind" value="${esc(k)}" ${k === selected ? "checked" : ""}><span>${KIND_ICON[k] || "•"} ${esc(KIND_LABEL[k] || humanize(k))}</span></label>`).join("")}</div>`;
@@ -2960,6 +2962,7 @@ const KIND_EXAMPLE = {
   music: ["Forest Theme", "Calm looping flute and harp melody, gentle and mysterious"],
   material: ["Wet Flagstone", "Worn dark flagstones with moss in the cracks"],
   kit: ["Crypt Kit", "Walls, floors and doorways for the sunken crypt"],
+  rig2d: ["Battle Rig", "The fox knight, as separate body parts for 2D bone animation"],
 };
 const askFor = (kind) => (kind === "voice" ? "What does the character say?" : AUDIO_KINDS.includes(kind) ? "What does it sound like?" : kind === "kit" ? "What is it for?" : "What does it look like?");
 
@@ -3429,7 +3432,7 @@ const OUTPUT_SECTIONS = [
 
 // Which stages this asset has reached. Clicking a reached stage puts that stage's result on the stage.
 function stageTrack(a, o, showing) {
-  const threeD = !is2d() && a.kind !== "material" && a.kind !== "level";
+  const threeD = !is2d() && !["material", "level", "rig2d"].includes(a.kind);
   const model = (list) => (list || []).find((m) => m.type === "model" && /\.glb$/i.test(m.path)) || (list || []).find((m) => m.type === "model");
   const m3 = model(o["3d"]), mr = model(o.rig), ma = model(o.animations);
   const linked = state.link?.assets?.find((x) => x.path === a.path);
@@ -3458,11 +3461,12 @@ function nextStep(a, o, jobs) {
   const glb = (o["3d"] || []).some((m) => /\.glb$/i.test(m.path));
   const rigged = Boolean(a.meta?.rig_task) || (o.rig || []).length > 0;
   const moving = (o.animations || []).length > 0;
-  const threeD = !is2d() && a.kind !== "material" && a.kind !== "level";
+  const threeD = !is2d() && !["material", "level", "rig2d"].includes(a.kind);
   const riggable = ["character", "creature"].includes(a.kind);
   let s;
   if (!a.winner && !cands) s = ["sparkle", "Generate images", "Takes from the prompt, in your project's style.", `data-action="candidates"`];
   else if (!a.winner) s = ["star", "Pick a winner", `${cands} take${cands === 1 ? " is" : "s are"} waiting below. Press 1 to 9, then Enter.`, "data-scroll-candidates"];
+  else if (a.kind === "rig2d" && !(o.parts || []).length) s = ["scissors", "Cut into parts", "Free, on this computer: the pieces, their joints, and a Spine export.", `data-rig-cut="${esc(a.path)}" data-rig-image="${esc(a.winner)}"`];
   else if (threeD && !glb) s = ["cube", "Make the 3D model", "A textured mesh from the winner, at game scale.", `data-action="make_3d"`];
   else if (threeD && riggable && !rigged) s = ["bones", "Rig it", "Add a skeleton, so it can be animated.", `data-action="rig"`];
   else if (threeD && riggable && !moving) s = ["play", "Animate it", "Walk, run and attack clips for the rig.", `data-action="animate"`];
@@ -3565,7 +3569,7 @@ function renderAssetPage(a) {
   if (AUDIO_KINDS.includes(a.kind)) return renderAudioAsset(a, title, jobs);
   if (a.kind === "kit") return renderKitAsset(a, title);
   return `
-    <div class="asset-head"><h1 class="title" title="${esc(a.path)}">${esc(title)}</h1><span class="kind-tag">${esc(a.kind)}</span>${copyPair(a)}</div>
+    <div class="asset-head">${parentCrumb(a)}<h1 class="title" title="${esc(a.path)}">${esc(title)}</h1><span class="kind-tag">${esc(KIND_LABEL[a.kind] || a.kind)}</span>${(a.subassets || []).length ? `<button type="button" class="sub-count" data-toc="out-subassets">${a.subassets.length} sub-asset${a.subassets.length === 1 ? "" : "s"}</button>` : ""}${copyPair(a)}</div>
     ${problemJobs(a.path).map((j) => `<div class="job-banner bad"><span class="bad-dot">!</span><span class="grow">${esc(jobLabel(j) || j.action)} ${j.status === "interrupted" ? "was interrupted" : "failed"}: ${esc(j.error || "no details")}</span><button type="button" class="mini" data-action="${esc(j.action)}">Try again</button><button type="button" class="mini" data-dismiss-job="${esc(j.id)}">Dismiss</button></div>`).join("")}
     <div class="asset-top">
       <div class="stage-col"><div class="winner-box drop-zone${stage3d ? " hero-3d" : ""}" data-drop-winner${stage3d ? ` data-hero-model="${esc(stage3d.path)}"` : ""} title="${is2d() ? "Drop an image here to use it as the winner" : "Drop an image to use it as the winner, or a 3D model to add it"}">${a.winner && !stage3d ? `<img src="${esc(fileUrl(a.winner))}" alt="Winner"><span class="drop-hint">${is2d() ? "Drop an image to replace" : "Drop an image to replace, or a 3D model to add"}</span>` : stage3d ? `
@@ -3576,18 +3580,20 @@ function renderAssetPage(a) {
       ${stageTrack(a, o, stage3d)}</div>
       <div class="asset-side">
         ${nextStep(a, o, jobs)}
-        <div class="prompt-label-row"><label class="field-label" for="assetPrompt">Prompt: what this ${esc(a.kind)} looks like</label>${copyPair(a, true)}</div>
+        <div class="prompt-label-row"><label class="field-label" for="assetPrompt">Prompt: what this ${esc((KIND_LABEL[a.kind] || a.kind).toLowerCase())} looks like</label>${copyPair(a, true)}</div>
         <textarea id="assetPrompt" class="prompt-box" rows="5" data-asset="${esc(a.path)}">${esc(a.prompt)}</textarea>
+        ${useParentToggle(a)}
         <div class="make-dock">
           <button type="button" class="dock-tile tone-brand" data-action="candidates">${icon("sparkle")}<b>Images</b><small>New 2D art from the prompt</small></button>
           <button type="button" class="dock-tile tone-amber" data-action="variant"${a.winner ? "" : " disabled"}>${icon("variant")}<b>Variant</b><small>A new take on the winner</small></button>
           <button type="button" class="dock-tile tone-violet" data-action="edit"${a.winner ? "" : " disabled"}>${icon("edit")}<b>Edit</b><small>Change one thing</small></button>
-          ${is2d() || a.kind === "material" || a.kind === "level" ? "" : `<button type="button" class="dock-tile tone-sky sem-mesh" data-action="make_3d"${a.winner ? "" : " disabled"}>${icon("cube")}<b>3D model</b><small>Image to textured mesh</small></button>`}
-          ${a.kind === "material" || a.kind === "level" ? "" : `<button type="button" class="dock-tile tone-pixel" data-pixel-new="${esc(a.path)}">${icon("grid")}<b>Pixel sprite</b><small>A pixel-art version, animated</small></button>`}
+          ${is2d() || a.kind === "material" || a.kind === "level" || a.kind === "rig2d" ? "" : `<button type="button" class="dock-tile tone-sky sem-mesh" data-action="make_3d"${a.winner ? "" : " disabled"}>${icon("cube")}<b>3D model</b><small>Image to textured mesh</small></button>`}
+          ${a.kind === "material" || a.kind === "level" || a.kind === "rig2d" ? "" : `<button type="button" class="dock-tile tone-pixel" data-pixel-new="${esc(a.path)}">${icon("grid")}<b>Pixel sprite</b><small>A pixel-art version, animated</small></button>`}
         </div>
         ${a.kind === "level" ? levelPanel(a) : ""}
         ${a.kind === "material" ? materialPanel(a) : ""}
-        ${gameTools(a)}
+        ${rig2dPanel(a)}
+        ${a.kind === "rig2d" ? "" : gameTools(a)}
         <details class="applied"${state.styleOpen ? " open" : ""}><summary><span>Style</span><small>${esc(styleSummary(a))}</small></summary><div class="applied-in">
           <div class="field-label pillar-head">Pillars sent with every generation
             <select class="pillar-strength" data-pillar-strength title="How strongly the pillars steer this asset">${[["off", "Off"], ["light", "Light · palette only"], ["normal", "Normal"], ["strong", "Strong · match closely"]].map(([v, l]) => `<option value="${v}" ${(a.meta.pillars || "normal") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -3599,6 +3605,7 @@ function renderAssetPage(a) {
         </div></details>
       </div>
     </div>
+    ${subassetBlock(a)}
     ${a.kind === "level" ? packPicks() : ""}
     ${(a.winner ? OUTPUT_SECTIONS : [...OUTPUT_SECTIONS].sort((x, y) => (y[0] === "candidates") - (x[0] === "candidates"))).map(([kind, label]) => (o[kind] || []).length ? (kind === "animations" ? animationBlock(o[kind], Boolean(stage3d))
       : kind === "textures" ? textureStrip(o[kind]) : `<h2 class="block-title" id="out-${kind}">${label}</h2>${outputGrid(o[kind], a.winner, kind)}`) : "").join("")}
@@ -3727,6 +3734,7 @@ function refLabel(r) {
   if (r.role === "source") return "Source image";
   if (r.role === "extra") return "Added for this run";
   if (r.role === "view") return "Turnaround view";
+  if (r.role === "parent") return `Parent · ${r.source}`;
   return `Pillar · ${r.source}`;
 }
 
@@ -6079,6 +6087,10 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-toggle-chat]")) shell.toggleChat();
 });
 // Drag and drop and paste (files, folders, zips, pictures from a web page): forge/ui/drops.js.
+initSubassets({
+  api, toast, esc, icon, $, fileUrl, thumbUrl, kindTags, studioOptions, openDialog, closeDialog, go,
+  kindArt: (k) => kindArt(k), kindLabel: (k) => KIND_LABEL[k] || humanize(k), renderView: () => renderView(),
+});
 initDrops({
   state, api, toast, esc, icon, humanize, openDialog, closeDialog, sheetHead, projectTitle, addFiles, importArchive, pushUndo,
   kindLabel: (k) => KIND_LABEL[k] || humanize(k),

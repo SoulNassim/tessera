@@ -317,6 +317,7 @@ def describe_folder(ws_dir: Path, rel: str = "") -> dict[str, Any]:
                     entry["model"] = to_rel(asset["model"]) if asset["model"] else ""
                     entry["picked"] = asset["picked"]
                     entry["rigged"] = asset["rigged"]
+                    entry["subassets"] = sum(1 for page in (child.parent / child.stem).glob("*.md") if _asset_meta(page)) if child.with_suffix("").is_dir() else 0
                     entry["changed"] = round(asset["changed"])
             files.append(entry)
     page_meta = read_markdown_meta(page) if page else {"title": humanize(directory.name), "excerpt": ""}
